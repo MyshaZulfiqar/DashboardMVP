@@ -63,6 +63,9 @@ export class ProductionService {
     const productIds = this.data.products.filter(p => (!filters.line || String(p.line_id) === filters.line) && (!filters.product || String(p.id) === filters.product)).map(p => p.id);
     return this.data.models.filter(m => productIds.includes(m.product_id) && (!filters.model || m.name === filters.model));
   }
+  modelOptions(filters) {
+    return this.models({...filters,model:''}).filter(model=>model.source!=='workbook aggregate');
+  }
   monthRows(filters) {
     const ids = this.models(filters).map(m => m.id);
     return this.data.daily.filter(r => ids.includes(r.model_id) && r.date.startsWith(filters.month));
@@ -146,8 +149,11 @@ export class ProductionService {
   charts(filters) {
     const rows=this.rows(filters), buckets=new Map();
     const fields=['target','actual','good','rejected','delivered','downtime_minutes','predicted_downtime_minutes'];
+    if (filters.period==='month') {
+      for (let week=1;week<=5;week++) buckets.set(`W${week}`,[]);
+    }
     for (const row of rows) {
-      const key=filters.period==='week'?row.date:(filters.period==='quarter'||filters.grouping==='calendar')?monday(row.date):`W${row.excel_week}`;
+      const key=filters.period==='week'?row.date:filters.period==='quarter'?monday(row.date):`W${Math.min(row.excel_week,5)}`;
       if (!buckets.has(key)) buckets.set(key,[]);
       buckets.get(key).push(row);
     }

@@ -10,7 +10,7 @@ const pct = value => value===null||value===undefined ? 'TBD' : `${Number(value).
 const esc = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime = value => value ? new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',dateStyle:'medium',timeStyle:'medium'}).format(new Date(value)) : 'Not recorded';
 let service;
-let filters = {line:'',product:'',model:'',month:'2026-10',period:'month',grouping:'excel',week:'1'};
+let filters = {line:'',product:'',model:'',month:'2026-10',period:'month',week:'1'};
 let alertState = 'active';
 let screen = () => Object.hasOwn(titles,location.hash.slice(1)) ? location.hash.slice(1) : 'line-metrics';
 
@@ -37,14 +37,13 @@ function renderFilters() {
   selectOptions(filtersForm.elements.line,data.lines,filters.line,'All lines');
   const products=data.products.filter(p=>!filters.line||String(p.line_id)===filters.line);
   selectOptions(filtersForm.elements.product,products,filters.product,'All products');
-  const productIds=products.filter(p=>!filters.product||String(p.id)===filters.product).map(p=>p.id);
-  const names=[...new Set(data.models.filter(m=>productIds.includes(m.product_id)).map(m=>m.name))].sort();
-  selectOptions(filtersForm.elements.model,names.map(name=>{
-    const model=data.models.find(m=>productIds.includes(m.product_id)&&m.name===name);
-    return {id:name,name:model.vehicle?`${model.vehicle} · ${name}`:`${name} (workbook aggregate)`};
-  }),filters.model,'All models');
+  const models=service.modelOptions(filters);
+  const names=[...new Map(models.map(model=>[model.name,model])).values()].sort((a,b)=>a.name.localeCompare(b.name));
+  selectOptions(filtersForm.elements.model,names.map(model=>({
+    id:model.name,name:model.vehicle?`${model.vehicle} · ${model.name}`:model.name
+  })),filters.model,'All models');
   const isControl=screen()==='control-end';
-  const reportFields=['month','period','grouping','week'];
+  const reportFields=['month','period','week'];
   for(const name of reportFields){
     const input=filtersForm.elements[name];
     input.closest('label').hidden=isControl;
@@ -84,7 +83,7 @@ function metricsView(s) {
   content.innerHTML=`<div class="kpis">${kpi('Target Plan',n(s.has_data?s.oem:null),'units',[filters.period==='week'?'Weekly Line Off':'OEM requirement · selected period'])}${kpi('Production',n(s.has_data?s.actual:null),'units',['Good parts: TBD · Rejected parts: TBD'],'green')}${kpi('Delivered',n(s.has_data?s.delivered:null),'units',[`${n(s.has_data?s.backlog:null)} units backlog`])}${kpi('Downtime',s.downtime_hours===null?'TBD':s.downtime_hours.toFixed(1),s.downtime_hours===null?'':'hours',['Not supplied in workbook'])}${kpi('Overall Efficiency',pct(s.assumed_efficiency),'',['Assumed · workbook scenario',`Measured OEE: ${pct(s.oee)}`,`Availability ${pct(s.availability)} · Performance ${pct(s.performance)} · Quality ${pct(s.quality)}`])}</div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>Line Off <b>${n(s.line_off)} units</b></span><span>Kanban <b>${n(s.kanban)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span><span>Actual production <b>${pct(s.attainment)} of target</b></span></div>
   <p class="chart-note">Workbook records combine Hose, Tube &amp; HVAC; individual product and variant production figures are TBD.${filters.period==='quarter'&&filters.month>='2026-10'?' Q4 is partial: October only; November–December are not supplied.':''}</p>
-  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Target vs Production','target-chart','Units · selected period')}${missingCard('Downtime','Actual and predicted downtime are not supplied in the workbook.')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-donut','',true)}${missingCard('Good Parts','Quality breakdown is not supplied.')}${missingCard('Rejected Parts','Rejection quantities are not supplied.')}${chartCard('Delivered','delivered-donut','',true)}</div><p class="chart-note" id="chart-status">New variants have no production records until entered; workbook totals are not allocated to variants. Workbook weeks use Monday–Sunday, including partial first and last weeks. August has W6. Calendar labels show Monday start dates. Stock coverage includes opening inventory and is separate from the assumed 80% efficiency. Quarter opening stock is the first month’s balance, not the sum of monthly openings.</p></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
+  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Target vs Production','target-chart','Units · selected period')}${missingCard('Downtime','Actual and predicted downtime are not supplied in the workbook.')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-donut','',true)}${missingCard('Good Parts','Quality breakdown is not supplied.')}${missingCard('Rejected Parts','Rejection quantities are not supplied.')}${chartCard('Delivered','delivered-donut','',true)}</div><p class="chart-note" id="chart-status">New variants have no production records until entered; workbook totals are not allocated to variants. Monthly charts show W1–W5 and include any sixth workbook week in W5. Stock coverage includes opening inventory and is separate from the assumed 80% efficiency. Quarter opening stock is the first month’s balance, not the sum of monthly openings.</p></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
 }
 function drawCharts(summary) {
@@ -224,11 +223,10 @@ async function init(){
   for(const key of Object.keys(filters))if(params.has(key))filters[key]=params.get(key);
   if(!service.data.months.includes(filters.month))filters.month='2026-10';
   if(!['month','quarter','week'].includes(filters.period))filters.period='month';
-  if(!['excel','calendar'].includes(filters.grouping))filters.grouping='excel';
   if(!/^[1-6]$/.test(filters.week))filters.week='1';
   if(!service.data.lines.some(l=>String(l.id)===filters.line))filters.line='';
   if(!service.data.products.some(p=>String(p.id)===filters.product&&(!filters.line||String(p.line_id)===filters.line)))filters.product='';
-  if(!service.models({...filters,model:''}).some(m=>m.name===filters.model))filters.model='';
+  if(!service.modelOptions(filters).some(m=>m.name===filters.model))filters.model='';
   if(!service.repo.persistent)document.getElementById('storage-note').textContent='Browser storage is unavailable or invalid. Allow storage to save changes.';
   render();
   setInterval(()=>{if(screen()==='shop-floor'){service.repo.sync();render();}},30000);
