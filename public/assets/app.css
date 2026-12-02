@@ -11,8 +11,6 @@
 
 .brand-logo{width:46px;height:46px;object-fit:contain;flex-shrink:0}@media(max-width:760px){.brand-logo{width:36px;height:36px}}
 
-.chart-notes summary { cursor: pointer; color: var(--muted); font-size: 12px; }
-
 /* Fit dashboard screens into laptop-sized browser windows. */
 @media (min-width: 1000px) and (min-height: 620px) {
   body[data-screen] {
@@ -85,7 +83,7 @@
   }
 
   [data-screen="line-metrics"] .charts-column {
-    grid-template-rows: minmax(110px, 1.2fr) minmax(104px, 1fr) auto;
+    grid-template-rows: minmax(110px, 1.2fr) minmax(104px, 1fr);
   }
 
   [data-screen="line-metrics"] .metrics-layout aside {
@@ -115,17 +113,6 @@
   [data-screen="line-metrics"] .chart-placeholder { flex: 1; min-height: 0; padding: 2px; }
   [data-screen="line-metrics"] .chart-placeholder p { margin: 3px 0 0; line-height: 1.3; }
   [data-screen="line-metrics"] .chart-note { margin: 0; line-height: 1.3; }
-  [data-screen="line-metrics"] .chart-notes { position: relative; }
-  [data-screen="line-metrics"] .chart-notes p {
-    position: absolute;
-    inset: auto 0 calc(100% + 6px);
-    z-index: 1;
-    padding: 10px;
-    background: var(--raised);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-
   [data-screen="line-metrics"] .metrics-layout :is(.machines, .alert-list) { min-height: 0; }
   [data-screen="line-metrics"] .metrics-layout .empty { margin: 4px 0; padding: 4px 0; }
   [data-screen] footer:empty { display: none; }
