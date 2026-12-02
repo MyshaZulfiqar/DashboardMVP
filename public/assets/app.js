@@ -83,17 +83,22 @@ function metricsView(s) {
   content.innerHTML=`<div class="kpis">${kpi('Target Plan',n(s.has_data?s.oem:null),'units',[filters.period==='week'?'Weekly Line Off':'OEM requirement · selected period'])}${kpi('Production',n(s.has_data?s.actual:null),'units',['Good parts: TBD · Rejected parts: TBD'],'green')}${kpi('Delivered',n(s.has_data?s.delivered:null),'units',[`${n(s.has_data?s.backlog:null)} units backlog`])}${kpi('Downtime',s.downtime_hours===null?'TBD':s.downtime_hours.toFixed(1),s.downtime_hours===null?'':'hours',['Not supplied in workbook'])}${kpi('Overall Efficiency',pct(s.assumed_efficiency),'',['Assumed · workbook scenario',`Measured OEE: ${pct(s.oee)}`,`Availability ${pct(s.availability)} · Performance ${pct(s.performance)} · Quality ${pct(s.quality)}`])}</div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>Line Off <b>${n(s.line_off)} units</b></span><span>Kanban <b>${n(s.kanban)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span><span>Actual production <b>${pct(s.attainment)} of target</b></span></div>
   ${filters.period==='quarter'&&filters.month>='2026-10'?'<p class="chart-note">Q4 is partial: October only; November–December are not supplied.</p>':''}
-  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Target vs Production','target-chart','Units · selected period')}${missingCard('Downtime','Actual and predicted downtime are not supplied in the workbook.')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-donut','',true)}${missingCard('Good Parts','Quality breakdown is not supplied.')}${missingCard('Rejected Parts','Rejection quantities are not supplied.')}${chartCard('Delivered','delivered-donut','',true)}</div><p class="chart-note" id="chart-status">New variants have no production records until entered; workbook totals are not allocated to variants. Monthly charts show W1–W5 and include any sixth workbook week in W5. Stock coverage includes opening inventory and is separate from the assumed 80% efficiency. Quarter opening stock is the first month’s balance, not the sum of monthly openings.</p></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
+  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Target vs Production','target-chart','Units · selected period')}${missingCard('Downtime','Actual and predicted downtime are not supplied in the workbook.')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-donut','',true)}${missingCard('Good Parts','Quality breakdown is not supplied.')}${missingCard('Rejected Parts','Rejection quantities are not supplied.')}${chartCard('Delivered','delivered-donut','',true)}</div><details class="chart-notes"><summary>Data notes</summary><p class="chart-note" id="chart-status">New variants have no production records until entered; workbook totals are not allocated to variants. Monthly charts show W1–W5 and include any sixth workbook week in W5. Stock coverage includes opening inventory and is separate from the assumed 80% efficiency. Quarter opening stock is the first month’s balance, not the sum of monthly openings.</p></details></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
 }
 function drawCharts(summary) {
-  if (!window.Chart) { document.getElementById('chart-status').textContent='Chart library unavailable. KPI data and CSV exports remain available.';return; }
+  if (!window.Chart) {
+    const note = document.getElementById('chart-status');
+    note.textContent = 'Chart library unavailable. KPI data and CSV exports remain available.';
+    note.closest('details').open = true;
+    return;
+  }
   const {labels,series:s}=service.charts(filters);
   Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
   Chart.defaults.font.family='Inter, system-ui, sans-serif';Chart.defaults.font.size=10;
   function make(id,type,datasets,names=labels) {
     const donut=type==='doughnut';
-    charts.push(new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:14}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${n(ctx.parsed.y??ctx.parsed)} ${id==='downtime-chart'?'hours':'units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}}));
+    charts.push(new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${n(ctx.parsed.y??ctx.parsed)} ${id==='downtime-chart'?'hours':'units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}}));
   }
   make('target-chart','bar',[{label:'Target',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
   for (const [id,key] of [['production','actual'],['backlog','backlog'],['delivered','delivered']]) {
@@ -140,6 +145,7 @@ function render() {
   while(charts.length) charts.pop().destroy();
   if(screen()!=='shop-floor')renderFilters();
   const current=screen();
+  document.body.dataset.screen=current;
   const isFloor=current==='shop-floor';
   displayedFloorDate=isFloor?plantDate():null;
   displayedControlDate=current==='control-end'?plantDate():null;

@@ -11,3 +11,123 @@
 .monthly-setup{margin-top:28px;padding-top:24px;border-top:1px solid var(--border)}
 
 .brand-logo{width:46px;height:46px;object-fit:contain;flex-shrink:0}@media(max-width:760px){.brand-logo{width:36px;height:36px}}
+
+.chart-notes summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+
+/* Fit the Line Metrics overview into laptop-sized browser windows. */
+@media (min-width: 1000px) and (min-height: 620px) {
+  body[data-screen="line-metrics"] {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  [data-screen="line-metrics"] header {
+    flex: none;
+    height: 50px;
+    padding: 4px 20px;
+  }
+
+  [data-screen="line-metrics"] nav { padding-inline: 20px; }
+  [data-screen="line-metrics"] nav > a { padding-block: 7px; }
+  [data-screen="line-metrics"] main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    margin: 0 auto;
+    padding: 8px 20px;
+  }
+
+  [data-screen="line-metrics"] .page-heading { margin-bottom: 8px; }
+  [data-screen="line-metrics"] .eyebrow { display: none; }
+  [data-screen="line-metrics"] .updated small { margin-top: 0; }
+  [data-screen="line-metrics"] h1 { font-size: 24px; }
+  [data-screen="line-metrics"] .filters { gap: 8px; padding: 5px 10px; margin-bottom: 8px; }
+  [data-screen="line-metrics"] .filters label { min-width: 0; }
+  [data-screen="line-metrics"] .filters :is(select, input) {
+    height: 32px;
+    min-height: 32px;
+    margin-top: 3px;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  [data-screen="line-metrics"] .filters button { padding: 6px 10px; }
+
+  [data-screen="line-metrics"] #content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-screen="line-metrics"] .kpis { gap: 8px; }
+  [data-screen="line-metrics"] .kpi { padding: 6px 10px; }
+  [data-screen="line-metrics"] .kpi p,
+  [data-screen="line-metrics"] .kpi-value { margin-bottom: 3px; }
+  [data-screen="line-metrics"] .kpi-value { font-size: clamp(23px, 3.8vh, 34px); }
+  [data-screen="line-metrics"] .kpi small { line-height: 1.25; }
+  [data-screen="line-metrics"] .summary-strip { gap: 6px 14px; padding: 6px 2px; }
+
+  [data-screen="line-metrics"] .metrics-layout {
+    flex: 1;
+    min-height: 244px;
+    grid-template-columns: minmax(0, 1fr) clamp(215px, 22vw, 360px);
+    gap: 8px;
+  }
+
+  [data-screen="line-metrics"] .charts-column,
+  [data-screen="line-metrics"] .metrics-layout aside {
+    min-height: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  [data-screen="line-metrics"] .charts-column {
+    grid-template-rows: minmax(110px, 1.2fr) minmax(104px, 1fr) auto;
+  }
+
+  [data-screen="line-metrics"] .metrics-layout aside {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-screen="line-metrics"] :is(.main-charts, .donut-grid) {
+    grid-template-rows: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  [data-screen="line-metrics"] .donut-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  [data-screen="line-metrics"] .metrics-layout .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px 10px;
+    margin: 0;
+  }
+
+  [data-screen="line-metrics"] .panel-heading { gap: 5px; margin-bottom: 4px; }
+  [data-screen="line-metrics"] .panel-heading h2 { font-size: 13px; }
+  [data-screen="line-metrics"] .panel-heading select { min-height: 24px; }
+  [data-screen="line-metrics"] .panel-heading > span { text-align: right; }
+  [data-screen="line-metrics"] .chart-wrap { flex: 1; min-height: 0; height: auto; }
+  [data-screen="line-metrics"] .chart-placeholder { flex: 1; min-height: 0; padding: 2px; }
+  [data-screen="line-metrics"] .chart-placeholder p { margin: 3px 0 0; line-height: 1.3; }
+  [data-screen="line-metrics"] .chart-note { margin: 0; line-height: 1.3; }
+  [data-screen="line-metrics"] .chart-notes { position: relative; }
+  [data-screen="line-metrics"] .chart-notes p {
+    position: absolute;
+    inset: auto 0 calc(100% + 6px);
+    z-index: 1;
+    padding: 10px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  [data-screen="line-metrics"] .metrics-layout :is(.machines, .alert-list) { min-height: 0; }
+  [data-screen="line-metrics"] .metrics-layout .empty { margin: 4px 0; padding: 4px 0; }
+  [data-screen="line-metrics"] footer:empty { display: none; }
+}
