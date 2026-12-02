@@ -184,7 +184,7 @@ export class ProductionService {
     const row=this.data.daily.find(r=>r.model_id===model.id&&r.date===today&&r.recorded_at);
     const plan=this.data.plans.find(p=>p.model_id===model.id&&p.month===`${month}-01`&&p.controller_set_at);
     const machine=this.machines(filters).find(m=>m.updated_at&&plantDate(new Date(m.updated_at))===today);
-    return {target:row?.target??0,line_off:row?.line_off??0,kanban:row?.kanban??0,
+    return {target:row?.target??0,line_off:row?.line_off??0,
       opening_stock:plan?.opening_stock??0,oem_requirement:plan?.oem_requirement??0,
       monthly_locked:Boolean(plan),monthly_set_at:plan?.controller_set_at||null,
       status:machine?.status||'unknown',running:machine?.running??null,stop_reason:machine?.stop_reason||'',
@@ -209,7 +209,7 @@ export class ProductionService {
   saveControl(filters,values) {
     const models=this.models(filters);
     if(models.length!==1)throw new Error('Select one product and model before saving.');
-    for(const key of ['target','line_off','kanban']) {
+    for(const key of ['target','line_off']) {
       if(!Number.isSafeInteger(values[key])||values[key]<0||values[key]>1000000000)throw new Error('Enter whole numbers from 0 to 1,000,000,000.');
     }
     if(!['unknown','running','stopped','maintenance'].includes(values.status))throw new Error('Choose a valid line status.');
@@ -225,7 +225,7 @@ export class ProductionService {
         row={id:crypto.randomUUID(),model_id:modelId,date:effectiveDate,excel_week:Math.floor((day-1+(new Date(`${month}-01T00:00:00Z`).getUTCDay()+6)%7)/7)+1,target:0,line_off:0,kanban:0,actual:0,good:null,rejected:null,delivered:0,planned_minutes:null,downtime_minutes:null,ideal_cycle_seconds:null,predicted_downtime_minutes:null};
         state.daily.push(row);
       }
-      Object.assign(row,{target:values.target,line_off:values.line_off,kanban:values.kanban,delivered:values.kanban,recorded_at:now});
+      Object.assign(row,{target:values.target,line_off:values.line_off,recorded_at:now});
       if(values.status!=='unknown'){
         let machine=state.machines.find(m=>m.model_id===modelId);
         if(!machine){machine={id:crypto.randomUUID(),model_id:modelId,name:`Operator station · ${this.label(modelId).model}`,running:null,stopped_at:null};state.machines.push(machine);}
@@ -233,7 +233,7 @@ export class ProductionService {
         Object.assign(machine,{running:values.running,status:values.status,stop_reason:values.stop_reason||machine.stop_reason||'',source:'operator',updated_at:now});
       }
       state.floor_display={date:effectiveDate,model_id:modelId,identity:this.label(modelId),target:values.target,updated_at:now};
-      state.entries.push({id:crypto.randomUUID(),model_id:modelId,created_at:now,payload:{target:values.target,line_off:values.line_off,kanban:values.kanban,status:values.status,running:values.running,stop_reason:values.stop_reason,effective_date:effectiveDate,shop_floor_date:effectiveDate}});
+      state.entries.push({id:crypto.randomUUID(),model_id:modelId,created_at:now,payload:{target:values.target,line_off:values.line_off,status:values.status,running:values.running,stop_reason:values.stop_reason,effective_date:effectiveDate,shop_floor_date:effectiveDate}});
     });
   }
   saveAlert(filters, values) {
