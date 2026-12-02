@@ -158,21 +158,11 @@
   }
   [data-screen="shop-floor"] .production-status p { font-size: 18px; margin: 4px 0; }
 
-  [data-screen="control-end"] #content {
-    min-height: 0;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-  }
-
   [data-screen="control-end"] .control-layout {
-    min-height: 0;
     --panel-gap: clamp(10px, 1.8vh, 22px);
     --field-gap: clamp(4px, 2vh - 8px, 18px);
     --control-height: clamp(30px, 4.5vh, 48px);
-    flex: 1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(min-content, 1.8fr) minmax(min-content, 1fr);
     gap: var(--panel-gap);
   }
 
@@ -192,18 +182,7 @@
     align-items: end;
   }
 
-  [data-screen="control-end"] :is(#control-form, #alert-form) {
-    display: flex;
-    flex: 1;
-  }
-
-  [data-screen="control-end"] :is(#control-form, #alert-form) fieldset {
-    flex: 1;
-    grid-template-rows: auto minmax(min-content, 1fr) auto;
-  }
-
   [data-screen="control-end"] :is(.monthly-setup h2, .downloads h2) { margin-bottom: var(--field-gap); }
-  [data-screen="control-end"] #monthly-form { margin-top: auto; }
   [data-screen="control-end"] .stop-reason { grid-column: span 2; }
   [data-screen="control-end"] .entry-form p { margin: 0; }
   [data-screen="control-end"] .entry-form :is(input, select, textarea) {
@@ -213,16 +192,10 @@
   }
 
   [data-screen="control-end"] .entry-form input[type="checkbox"] { min-height: 0; }
-  [data-screen="control-end"] .issue-description {
-    grid-column: 1 / -1;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-  }
-
+  [data-screen="control-end"] .issue-description { grid-column: 1 / -1; }
   [data-screen="control-end"] #alert-form textarea {
-    flex: 1;
-    height: 46px;
+    display: block;
+    height: clamp(46px, 9vh, 100px);
     resize: vertical;
   }
 
@@ -236,7 +209,7 @@
   [data-screen="control-end"] .downloads {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto 1fr auto;
+    align-content: start;
     align-items: start;
     column-gap: 10px;
   }
