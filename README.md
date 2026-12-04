@@ -60,7 +60,7 @@ Serving or deploying the site still requires **no Python or dependencies**. The 
 | September | 5,005 | 4,004 |
 | October | 4,860 | 3,888 |
 
-Actual production is exactly **80% of Line Off** for every imported model/month. The separate **Overall Efficiency** value is explicitly labeled **assumed**, not measured OEE. OEE, Availability, Performance, Quality, good/rejected quantities, downtime, predicted downtime, machine inventory, running flags, stop details and historical alerts were not supplied; they remain **TBD**, not zero or invented data. Downtime and quality chart containers show placeholders instead of misleading charts. Original entry timestamps are also TBD; workbook dates remain available in exports.
+Actual production is exactly **80% of Line Off** for every imported model/month. The separate **Overall Efficiency** value comes from the workbook scenario. Extended hours, OEE, Availability, Performance, Quality, good/rejected quantities, downtime, predicted downtime, machine inventory, running flags, stop details and historical alerts were not supplied; they remain **TBD**, not zero or invented data. Downtime and quality chart containers show placeholders instead of misleading charts. Original entry timestamps are also TBD; workbook dates remain available in exports.
 
 Hose, Tube & HVAC are combined in the source. The AC product remains combined; no individual-product quantities are invented. The catalog additionally offers the supplied vehicle/model variants. Those variant options have no historical quantities until values are entered for them.
 

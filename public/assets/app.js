@@ -80,7 +80,13 @@ function periodLabel() {
   return filters.month;
 }
 function metricsView(s) {
-  content.innerHTML=`<div class="kpis">${kpi('Target Plan',n(s.has_data?s.oem:null),'units',[filters.period==='week'?'Weekly Line Off':'OEM requirement · selected period'])}${kpi('Production',n(s.has_data?s.actual:null),'units',['Good parts: TBD · Rejected parts: TBD'],'green')}${kpi('Delivered',n(s.has_data?s.delivered:null),'units',[`${n(s.has_data?s.backlog:null)} units backlog`])}${kpi('Downtime',s.downtime_hours===null?'TBD':s.downtime_hours.toFixed(1),s.downtime_hours===null?'':'hours',['Not supplied in workbook'])}${kpi('Overall Efficiency',pct(s.assumed_efficiency),'',['Assumed · workbook scenario',`Measured OEE: ${pct(s.oee)}`,`Availability ${pct(s.availability)} · Performance ${pct(s.performance)} · Quality ${pct(s.quality)}`])}</div>
+  content.innerHTML=`<div class="kpis">
+    ${kpi('Target Plan',n(s.has_data?s.oem:null),'units',[filters.period==='week'?'Weekly Line Off':'OEM requirement · selected period'])}
+    ${kpi('Production',n(s.has_data?s.actual:null),'units',['Good parts: TBD · Rejected parts: TBD'],'green')}
+    ${kpi('Delivered',n(s.has_data?s.delivered:null),'units',[`${n(s.has_data?s.backlog:null)} units backlog`])}
+    ${kpi('Extended Hours','TBD','',[])}
+    ${kpi('Overall Efficiency',pct(s.assumed_efficiency),'',[])}
+  </div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>Line Off <b>${n(s.line_off)} units</b></span><span>Kanban <b>${n(s.kanban)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span><span>Actual production <b>${pct(s.attainment)} of target</b></span></div>
   ${filters.period==='quarter'&&filters.month>='2026-10'?'<p class="chart-note">Q4 is partial: October only; November–December are not supplied.</p>':''}
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
