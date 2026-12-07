@@ -8,6 +8,7 @@ const workbookButton = document.getElementById('open-workbook');
 const workbookInput = document.getElementById('workbook-file');
 const workbookStatus = document.getElementById('workbook-status');
 const palette = ['#6598ff','#b297ff','#66cfac','#edbd75','#f07e93','#758198'];
+const remainderColor = '#e96535';
 const charts = [];
 const n = value => value===null||value===undefined ? 'TBD' : Number(value).toLocaleString('en-GB',{maximumFractionDigits:0});
 const pct = value => value===null||value===undefined ? 'TBD' : `${Number(value).toFixed(1)}%`;
@@ -97,10 +98,10 @@ function metricsView(s) {
   </div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
-  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Downtime','downtime-chart',`${hours(s.downtime_hours)} hours`)}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart','Shortfalls by period',true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
-  drawCharts();
+  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Downtime','downtime-chart',`${hours(s.downtime_hours)} hours`)}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
+  drawCharts(s);
 }
-function drawCharts() {
+function drawCharts(summary) {
   if (!window.Chart) return;
   const {labels,series:s}=metrics.charts(filters);
   Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
@@ -111,20 +112,24 @@ function drawCharts() {
   }
   make('target-chart','bar',[{label:'Line-off',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
   make('downtime-chart','bar',[{label:'Downtime',data:s.downtime_minutes,backgroundColor:palette[0]}]);
+  const periodOem=Math.max(0,summary.oem);
+  const backlog=Math.min(periodOem,Math.max(0,summary.backlog));
+  make('backlog-chart','doughnut',[{data:[backlog,periodOem-backlog],backgroundColor:[remainderColor,palette[2]],borderWidth:0}],['Backlog','OEM fulfilled']);
   const chartTarget=s.target.reduce((a,b)=>a+b,0);
   for (const [id,key,remainder] of [
     ['production-donut','actual','Remaining line-off'],
-    ['backlog-chart','backlog'],
     ['good-chart','good'],
     ['rejected-chart','rejected'],
     ['delivered-donut','delivered','Remaining OEM']
   ]) {
     const values=s[key].map(value=>Math.max(0,value)),names=[...labels];
+    const colors=values.map((_,i)=>palette[i%palette.length]);
     if(remainder){
       names.push(remainder);
       values.push(Math.max(0,chartTarget-values.reduce((a,b)=>a+b,0)));
+      colors.push(remainderColor);
     }
-    make(id,'doughnut',[{data:values,backgroundColor:values.map((_,i)=>palette[i%palette.length]),borderWidth:0}],names);
+    make(id,'doughnut',[{data:values,backgroundColor:colors,borderWidth:0}],names);
   }
 }
 function floorView(s) {
