@@ -6,6 +6,7 @@ export function plantDate(now = new Date()) {
   return `${value('year')}-${value('month')}-${value('day')}`;
 }
 const isoDay = date => date.toISOString().slice(0, 10);
+const weekdays = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const monday = value => {
   const day = new Date(`${value}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
@@ -157,22 +158,25 @@ export class ProductionService {
   }
   charts(filters) {
     const rows=this.rows(filters), buckets=new Map();
+    const weekly=filters.period==='week';
     const fields=['target','actual','good','rejected','delivered','downtime_minutes','predicted_downtime_minutes'];
     if (filters.period==='month') {
       for (let week=1;week<=5;week++) buckets.set(`W${week}`,[]);
     }
     for (const row of rows) {
-      const key=filters.period==='week'?row.date:filters.period==='quarter'?monday(row.date):`W${Math.min(row.excel_week,5)}`;
+      const key=weekly?new Date(`${row.date}T00:00:00Z`).getUTCDay():filters.period==='quarter'?monday(row.date):`W${Math.min(row.excel_week,5)}`;
+      if (key===0) continue;
       if (!buckets.has(key)) buckets.set(key,[]);
       buckets.get(key).push(row);
     }
-    const labels=[...buckets.keys()].sort();
+    const keys=[...buckets.keys()].sort();
     const series={};
-    for (const field of fields) series[field]=labels.map(label=>{
-      const value=knownSum(buckets.get(label),field);
+    for (const field of fields) series[field]=keys.map(key=>{
+      const value=knownSum(buckets.get(key),field);
       return value===null?null:value/(field.includes('minutes')?60:1);
     });
-    series.backlog=labels.map(label=>Math.max(0,sum(buckets.get(label),'target')-sum(buckets.get(label),'delivered')));
+    series.backlog=keys.map(key=>Math.max(0,sum(buckets.get(key),'target')-sum(buckets.get(key),'delivered')));
+    const labels=weekly?keys.map(day=>weekdays[day]):keys;
     return {labels,series};
   }
   floorSnapshot(now = new Date()) {
