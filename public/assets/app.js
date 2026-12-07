@@ -80,8 +80,10 @@ function periodLabel() {
   return filters.month;
 }
 function metricsView(s) {
+  const monthlyOem = s.monthly_oem === null ? 'TBD' : `${n(s.monthly_oem)} units`;
+  const oemLabel = filters.period === 'quarter' ? `OEM requirement (${filters.month})` : 'Monthly OEM requirement';
   content.innerHTML=`<div class="kpis">
-    ${kpi('Line-off',n(s.has_data?s.line_off:null),'units',[])}
+    ${kpi('Line-off',n(s.has_data?s.line_off:null),'units',[`${oemLabel} · ${monthlyOem}`])}
     ${kpi('Production',n(s.has_data?s.actual:null),'units',['Good parts: TBD · Rejected parts: TBD'],'green')}
     ${kpi('Delivered',n(s.has_data?s.delivered:null),'units',[`${n(s.has_data?s.backlog:null)} units backlog`])}
     ${kpi('Extended Hours','TBD','',[])}

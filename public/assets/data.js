@@ -114,7 +114,9 @@ export class ProductionService {
   summary(filters) {
     const rows = this.rows(filters), ids = this.models(filters).map(m => m.id);
     const months = [...new Set(rows.map(row=>row.date.slice(0,7)))].sort();
-    const plans = this.data.plans.filter(p=>ids.includes(p.model_id) && months.includes(p.month.slice(0,7)));
+    const modelPlans = this.data.plans.filter(p=>ids.includes(p.model_id));
+    const plans = modelPlans.filter(p=>months.includes(p.month.slice(0,7)));
+    const monthlyOem = knownSum(modelPlans.filter(p=>p.month.slice(0,7)===filters.month),'oem_requirement');
     const total = {};
     for (const key of ['target','line_off','kanban','actual','delivered']) total[key] = sum(rows,key);
     for (const key of ['good','rejected','planned_minutes','downtime_minutes']) total[key] = knownSum(rows,key);
@@ -138,7 +140,7 @@ export class ProductionService {
       availability*=100;performance*=100;quality*=100;
     }
     const assumption=plans.length && plans.every(p=>p.assumed_efficiency===.8) ? 80 : null;
-    return {...total,oem,opening,backlog:Math.max(0,oem-total.delivered),fg:opening+total.actual-total.delivered,
+    return {...total,oem,monthly_oem:monthlyOem,opening,backlog:Math.max(0,oem-total.delivered),fg:opening+total.actual-total.delivered,
       attainment:percent(total.actual,total.target),coverage:percent(total.actual+opening,total.line_off),remaining:Math.max(0,total.target-total.actual),
       assumed_efficiency:assumption,availability,performance,quality,oee,has_data:rows.length>0,
       downtime_hours:total.downtime_minutes===null?null:total.downtime_minutes/60,
