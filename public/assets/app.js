@@ -72,7 +72,7 @@ function kpi(label,value,unit,details,tone='') {
   return `<article class="kpi"><p>${label}</p><div class="kpi-value ${tone}">${value}<span>${unit}</span></div>${details.map(detail=>`<small>${detail}</small>`).join('')}</article>`;
 }
 function chartCard(title,id,caption='',donut=false) {
-  return `<section class="panel chart-panel"><div class="panel-heading"><h2>${title}</h2><span>${caption}</span></div><div class="chart-wrap ${donut?'donut':''}"><canvas id="${id}" role="img" aria-label="${title}">Use the CSV export for tabular chart data.</canvas></div></section>`;
+  return `<section class="panel chart-panel"><div class="panel-heading"><h2>${title}</h2><span>${caption}</span></div><div class="chart-wrap ${donut?'donut':''}"><canvas id="${id}" role="img" aria-label="${title}">Use the CSV export for tabular chart data.</canvas></div>${donut?`<div class="donut-legend" id="${id}-legend" role="group" aria-label="${title} legend"></div>`:''}</section>`;
 }
 function machinesPanel(summary) {
   return `<section class="panel"><div class="panel-heading"><h2>Machine Status</h2><span class="green">${n(summary.running)} / ${n(summary.machine_count)} reported running</span></div><div class="machines">${service.machines(filters).map(machine=>`<div class="machine"><span class="status-dot ${machine.running?'on':''}"></span><div><strong>${esc(machine.name)}</strong><small>${esc(machine.status)} · ${esc(machine.source)}${!machine.running&&machine.stop_reason?' · '+esc(machine.stop_reason):''}</small></div><span class="machine-code">${esc(service.label(machine.model_id).model)}</span></div>`).join('')||'<p class="empty">TBD — machine inventory and status are not supplied in the workbook. Enter a status in Control End.</p>'}</div></section>`;
@@ -108,7 +108,23 @@ function drawCharts(summary) {
   Chart.defaults.font.family='Inter, system-ui, sans-serif';Chart.defaults.font.size=10;
   function make(id,type,datasets,names=labels) {
     const donut=type==='doughnut';
-    charts.push(new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${id==='downtime-chart'?hours(ctx.parsed.y)+' hours':n(ctx.parsed.y??ctx.parsed)+' units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}}));
+    const chart=new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{display:!donut,position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${id==='downtime-chart'?hours(ctx.parsed.y)+' hours':n(ctx.parsed.y??ctx.parsed)+' units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}});
+    charts.push(chart);
+    if(!donut)return;
+    const legend=document.getElementById(`${id}-legend`);
+    names.forEach((name,index)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=name;
+      button.style.setProperty('--slice-color',datasets[0].backgroundColor[index]);
+      button.setAttribute('aria-pressed','true');
+      button.addEventListener('click',()=>{
+        chart.toggleDataVisibility(index);
+        button.setAttribute('aria-pressed',String(chart.getDataVisibility(index)));
+        chart.update();
+      });
+      legend.append(button);
+    });
   }
   make('target-chart','bar',[{label:'Line-off',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
   make('downtime-chart','bar',[{label:'Downtime',data:s.downtime_minutes,backgroundColor:palette[0]}]);

@@ -229,6 +229,39 @@
 .page-heading-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
 .page-heading { gap:12px; }
 
+.donut-grid .chart-wrap.donut { height:145px; }
+.donut-grid .panel-heading { min-height:34px; }
+.donut-legend {
+  display:flex;
+  flex-wrap:wrap;
+  align-content:flex-start;
+  justify-content:center;
+  gap:3px 7px;
+  flex:0 0 48px;
+  height:48px;
+  margin-top:4px;
+  overflow:auto;
+}
+.donut-legend button {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:0;
+  padding:2px;
+  border:0;
+  background:none;
+  color:var(--muted);
+  font-size:10px;
+}
+.donut-legend button::before { content:""; width:8px; height:8px; background:var(--slice-color); }
+.donut-legend button[aria-pressed="false"] { text-decoration:line-through; }
+@media (max-width:760px) {
+  .donut-grid .panel:last-child { grid-column:auto; }
+}
+@media (min-width:1000px) and (min-height:620px) {
+  [data-screen="line-metrics"] .donut-grid .chart-wrap.donut { height:auto; }
+}
+
 body.is-loading { overflow:hidden; }
 .loading-overlay {
   position:fixed;
