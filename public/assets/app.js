@@ -1,15 +1,29 @@
-import {ProductionRepository, ProductionService, STORAGE_KEY, plantDate} from './data.js';
+import {ProductionRepository, ProductionService, WorkbookMetrics, STORAGE_KEY, plantDate} from './data.js';
+import {readWorkbook} from './workbook.js';
 
 const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics','ai-analytics':'AI Analytics'};
 const content = document.getElementById('content');
 const filtersForm = document.getElementById('filters');
+const workbookButton = document.getElementById('open-workbook');
+const workbookInput = document.getElementById('workbook-file');
+const workbookStatus = document.getElementById('workbook-status');
 const palette = ['#6598ff','#b297ff','#66cfac','#edbd75','#f07e93','#758198'];
 const charts = [];
 const n = value => value===null||value===undefined ? 'TBD' : Number(value).toLocaleString('en-GB',{maximumFractionDigits:0});
 const pct = value => value===null||value===undefined ? 'TBD' : `${Number(value).toFixed(1)}%`;
+const hours = value => Number(value).toLocaleString('en-GB',{maximumFractionDigits:2});
 const esc = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime = value => value ? new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',dateStyle:'medium',timeStyle:'medium'}).format(new Date(value)) : 'Not recorded';
 let service;
+let metrics;
+let workbookHandle;
+let workbookStamp;
+let readingWorkbook = false;
+let refreshingSharedWorkbook = false;
+let localWorkbook = false;
+let sharedWorkbook = true;
+let sharedWorkbookVersion;
+let sharedWorkbookUpdated;
 let filters = {line:'',product:'',model:'',month:'2026-10',period:'month',week:'1'};
 let alertState = 'active';
 let screen = () => Object.hasOwn(titles,location.hash.slice(1)) ? location.hash.slice(1) : 'line-metrics';
@@ -47,7 +61,7 @@ function renderFilters() {
     input.disabled=isControl;
   }
   if(!isControl){
-    const weeks=service.weeks(filters);
+    const weeks=metrics.weeks(filters);
     filtersForm.elements.week.innerHTML=weeks.map(week=>`<option value="${week}">W${week}</option>`).join('');
     filtersForm.elements.week.disabled=filters.period!=='week';
     if(!weeks.includes(Number(filters.week)))filters.week=String(weeks[0]||1);
@@ -68,9 +82,6 @@ function alertsPanel() {
   const alerts=service.alerts(filters,alertState==='resolved');
   return `<section class="panel"><div class="panel-heading"><h2>${alertState==='resolved'?'✓ Resolved Alerts':'<span class="red">⚠</span> Active Alerts'}</h2><select id="alert-filter" aria-label="Filter alerts"><option value="active" ${alertState==='active'?'selected':''}>Active Alerts</option><option value="resolved" ${alertState==='resolved'?'selected':''}>Resolved Alerts</option></select></div><div class="alert-list">${alerts.map(a=>`<article class="alert ${esc(a.severity)} ${a.resolved_at?'resolved':''}"><div><strong>${esc(a.area)}</strong><span class="severity">${esc(a.severity)}</span><p>${esc(a.description)}</p><small>${dateTime(a.created_at)} · ${esc(service.label(a.model_id).product)} / ${esc(service.label(a.model_id).model)}</small>${a.resolved_at?`<small>Resolved ${dateTime(a.resolved_at)}</small>`:''}</div>${!a.resolved_at?`<button class="resolve" data-resolve="${esc(a.id)}">Mark resolved</button>`:''}</article>`).join('')||`<p class="empty">No ${alertState} alerts entered. Historical alert details: TBD (not supplied).</p>`}</div></section>`;
 }
-function missingCard(title,description) {
-  return `<section class="panel chart-panel"><div class="panel-heading"><h2>${title}</h2><span>TBD</span></div><div class="chart-placeholder"><strong>Data not available</strong><p>${description}</p></div></section>`;
-}
 function periodLabel() {
   if(filters.period==='quarter')return `Q${Math.floor((Number(filters.month.slice(5))-1)/3)+1} ${filters.month.slice(0,4)}`;
   if(filters.period==='week')return `${filters.month} · W${filters.week}`;
@@ -80,32 +91,36 @@ function metricsView(s) {
   const monthlyOem = s.monthly_oem === null ? 'TBD' : `${n(s.monthly_oem)} units`;
   const oemLabel = filters.period === 'quarter' ? `OEM requirement (${filters.month})` : 'Monthly OEM requirement';
   content.innerHTML=`<div class="kpis">
-    ${kpi('Line-off',n(s.has_data?s.line_off:null),'units',[`${oemLabel} · ${monthlyOem}`])}
-    ${kpi('Production',n(s.has_data?s.actual:null),'units',['Good parts: TBD · Rejected parts: TBD'],'green')}
-    ${kpi('Delivered',n(s.has_data?s.delivered:null),'units',[`${n(s.has_data?s.backlog:null)} units backlog`])}
-    ${kpi('Extended Hours','TBD','',[])}
-    ${kpi('Overall Efficiency',pct(s.assumed_efficiency),'',[])}
+    ${kpi('Line-off',n(s.line_off),'units',[`${oemLabel} · ${monthlyOem}`])}
+    ${kpi('Production',n(s.actual),'units',[],'green')}
+    ${kpi('Delivered',n(s.delivered),'units',[`${n(s.backlog)} units backlog`])}
+    ${kpi('Extended Hours',hours(s.extended_hours),'hours',[])}
+    ${kpi('Overall Efficiency',pct(s.overall_efficiency),'',[])}
   </div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
-  ${filters.period==='quarter'&&filters.month>='2026-10'?'<p class="chart-note">Q4 is partial: October only; November–December are not supplied.</p>':''}
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
-  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Target vs Production','target-chart','Units · selected period')}${missingCard('Downtime','Actual and predicted downtime are not supplied in the workbook.')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-donut','',true)}${missingCard('Good Parts','Quality breakdown is not supplied.')}${missingCard('Rejected Parts','Rejection quantities are not supplied.')}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
-  drawCharts(s);
+  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Downtime','downtime-chart',`${hours(s.downtime_hours)} hours`)}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart')}${chartCard('Good Parts','good-chart')}${chartCard('Rejected Parts','rejected-chart')}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
+  drawCharts();
 }
-function drawCharts(summary) {
+function drawCharts() {
   if (!window.Chart) return;
-  const {labels,series:s}=service.charts(filters);
+  const {labels,series:s}=metrics.charts(filters);
   Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
   Chart.defaults.font.family='Inter, system-ui, sans-serif';Chart.defaults.font.size=10;
   function make(id,type,datasets,names=labels) {
     const donut=type==='doughnut';
-    charts.push(new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${n(ctx.parsed.y??ctx.parsed)} ${id==='downtime-chart'?'hours':'units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}}));
+    charts.push(new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${id==='downtime-chart'?hours(ctx.parsed.y)+' hours':n(ctx.parsed.y??ctx.parsed)+' units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}}));
   }
-  make('target-chart','bar',[{label:'Target',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
-  for (const [id,key] of [['production','actual'],['backlog','backlog'],['delivered','delivered']]) {
+  make('target-chart','bar',[{label:'Line-off',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
+  make('downtime-chart','bar',[{label:'Downtime',data:s.downtime_minutes,backgroundColor:palette[0]}]);
+  make('backlog-chart','bar',[{label:'Backlog',data:s.backlog,backgroundColor:palette[1]}]);
+  make('good-chart','bar',[{label:'Good parts',data:s.good,backgroundColor:palette[2]}]);
+  make('rejected-chart','bar',[{label:'Rejected parts',data:s.rejected,backgroundColor:palette[4]}]);
+  for (const [id,key] of [['production','actual'],['delivered','delivered']]) {
     const values=[...s[key]],names=[...labels];
-    if (id==='production'||id==='good') { names.push('Remaining target');values.push(Math.max(0,s.target.reduce((a,b)=>a+b,0)-values.reduce((a,b)=>a+b,0))); }
-    if (id==='delivered') { names.push('Remaining OEM');values.push(Math.max(0,summary.oem-values.reduce((a,b)=>a+b,0))); }
+    const chartTarget=s.target.reduce((a,b)=>a+b,0);
+    names.push(id==='production'?'Remaining line-off':'Remaining OEM');
+    values.push(Math.max(0,chartTarget-values.reduce((a,b)=>a+b,0)));
     make(`${id}-donut`,'doughnut',[{data:values,backgroundColor:values.map((_,i)=>palette[i%palette.length]),borderWidth:0}],names);
   }
 }
@@ -150,11 +165,12 @@ function render() {
   const isFloor=current==='shop-floor';
   displayedFloorDate=isFloor?plantDate():null;
   displayedControlDate=current==='control-end'?plantDate():null;
-  const summary=isFloor?service.floorSnapshot():service.summary(filters);
+  const summary=isFloor?service.floorSnapshot():current==='line-metrics'?metrics.summary(filters):null;
   // Detach filter controls entirely on Shop Floor; restore the same form on reporting/control screens.
   if(isFloor)filtersForm.remove();
   else if(!filtersForm.isConnected)document.getElementById('storage-note').before(filtersForm);
-  document.getElementById('storage-note').hidden=isFloor;
+  document.getElementById('storage-note').hidden=current!=='control-end';
+  document.getElementById('workbook-source').hidden=current!=='line-metrics';
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
@@ -219,6 +235,85 @@ content.addEventListener('submit',event=>{
 window.addEventListener('hashchange',()=>{if(service){document.getElementById('message').hidden=true;render();}else showLoadingScreen();});
 window.addEventListener('storage',event=>{if(service&&event.key===STORAGE_KEY){service.repo.sync();render();}});
 
+async function loadWorkbook(file,handle) {
+  const tables=readWorkbook(await file.arrayBuffer(),service.repo.catalog);
+  metrics.workbook=tables;
+  localWorkbook=true;
+  workbookHandle=handle;
+  workbookStamp=`${file.lastModified}/${file.size}`;
+  workbookStatus.textContent=`${file.name} · ${handle?'Checking for saves every 5 seconds':'Reopen this file after saving changes'} · Updated ${dateTime(new Date().toISOString())}`;
+  if(screen()==='line-metrics')render();
+}
+
+async function refreshSharedWorkbook() {
+  if(!sharedWorkbook || localWorkbook || readingWorkbook || refreshingSharedWorkbook || screen()!=='line-metrics')return;
+  refreshingSharedWorkbook=true;
+  try {
+    const headers=sharedWorkbookVersion ? {'If-None-Match':sharedWorkbookVersion} : {};
+    const response=await fetch('/api/workbook',{cache:'no-store',headers,signal:AbortSignal.timeout(10000)});
+    if(localWorkbook || readingWorkbook)return;
+    if(response.status===304){
+      workbookStatus.textContent=sharedWorkbookUpdated;
+      return;
+    }
+    if(response.status===404 || (response.status===503 && (await response.json()).code==='not-configured')){
+      sharedWorkbook=false;
+      workbookStatus.textContent='Shared workbook is not configured. Open DATA_TSB.xlsx to preview it in this browser.';
+      return;
+    }
+    if(!response.ok)throw new Error('Shared workbook unavailable');
+    const tables=await response.json();
+    if(localWorkbook || readingWorkbook)return;
+    metrics.workbook=tables;
+    sharedWorkbookVersion=response.headers.get('ETag');
+    workbookButton.hidden=true;
+    sharedWorkbookUpdated=`Shared workbook · Updated ${dateTime(new Date().toISOString())}`;
+    workbookStatus.textContent=sharedWorkbookUpdated;
+    if(screen()==='line-metrics')render();
+  } catch {
+    if(!localWorkbook && !readingWorkbook)workbookStatus.textContent=sharedWorkbookVersion?'Shared workbook is temporarily unavailable. Showing the last loaded figures.':'Waiting for the shared workbook. You can open a local copy to preview it.';
+  } finally {
+    refreshingSharedWorkbook=false;
+  }
+}
+
+async function readWorkbookFile(action) {
+  if(readingWorkbook || !metrics)return;
+  readingWorkbook=true;
+  workbookButton.disabled=true;
+  try {
+    await action();
+  } catch(error) {
+    if(error.name!=='AbortError')workbookStatus.textContent=`Workbook could not be updated. ${error.message} The last loaded figures are kept.`;
+  } finally {
+    readingWorkbook=false;
+    workbookButton.disabled=false;
+  }
+}
+
+workbookButton.addEventListener('click',()=>{
+  if(!window.showOpenFilePicker){
+    workbookInput.click();
+    return;
+  }
+  readWorkbookFile(async()=>{
+    let handle;
+    try {
+      [handle]=await window.showOpenFilePicker({types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});
+    } catch(error) {
+      if(error.name!=='SecurityError')throw error;
+      workbookInput.click();
+      return;
+    }
+    await loadWorkbook(await handle.getFile(),handle);
+  });
+});
+workbookInput.addEventListener('change',()=>{
+  const file=workbookInput.files[0];
+  workbookInput.value='';
+  if(file)readWorkbookFile(()=>loadWorkbook(file,null));
+});
+
 async function init(){
   showLoadingScreen();
   try{const theme=localStorage.getItem('tsb-theme');if(['dark','light'].includes(theme))document.documentElement.dataset.theme=theme;}catch{}
@@ -226,9 +321,10 @@ async function init(){
   if(responses.some(response=>!response.ok))throw new Error('Dashboard data or variant catalog could not be loaded.');
   const [seed,catalog]=await Promise.all(responses.map(response=>response.json()));
   service=new ProductionService(new ProductionRepository(seed,catalog));
+  metrics=new WorkbookMetrics(service.repo);
   const params=new URLSearchParams(location.search);
   for(const key of Object.keys(filters))if(params.has(key))filters[key]=params.get(key);
-  if(!service.data.months.includes(filters.month))filters.month='2026-10';
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(filters.month))filters.month='2026-10';
   if(!['month','quarter','week'].includes(filters.period))filters.period='month';
   if(!/^[1-6]$/.test(filters.week))filters.week='1';
   if(!service.data.lines.some(l=>String(l.id)===filters.line))filters.line='';
@@ -238,6 +334,16 @@ async function init(){
   }
   if(!service.repo.persistent)document.getElementById('storage-note').textContent='Browser storage is unavailable or invalid. Allow storage to save changes.';
   render();
+  setInterval(()=>{
+    if(screen()!=='line-metrics')return;
+    if(!localWorkbook){refreshSharedWorkbook();return;}
+    if(!workbookHandle)return;
+    readWorkbookFile(async()=>{
+      const file=await workbookHandle.getFile();
+      if(`${file.lastModified}/${file.size}`!==workbookStamp)await loadWorkbook(file,workbookHandle);
+    });
+  },5000);
+  refreshSharedWorkbook();
   setInterval(()=>{if(screen()==='shop-floor'){service.repo.sync();render();}},30000);
   setInterval(()=>{if(screen()==='control-end'&&displayedControlDate!==plantDate()){service.repo.sync();render();}if(screen()==='shop-floor'){if(displayedFloorDate!==plantDate()){service.repo.sync();render();}else updateFloorClock();}},1000);
 }

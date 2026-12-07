@@ -161,10 +161,19 @@ export class ProductionService {
     const weekly=filters.period==='week';
     const fields=['target','actual','good','rejected','delivered','downtime_minutes','predicted_downtime_minutes'];
     if (filters.period==='month') {
-      for (let week=1;week<=5;week++) buckets.set(`W${week}`,[]);
+      for (const week of this.weeks(filters)) buckets.set(`W${week}`,[]);
+    }
+    if (weekly) {
+      const [year,month]=filters.month.split('-').map(Number);
+      const offset=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7;
+      const firstDay=(Number(filters.week)-1)*7-offset+1;
+      const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+      for (let day=Math.max(1,firstDay);day<=Math.min(lastDay,firstDay+5);day++) {
+        buckets.set(new Date(Date.UTC(year,month-1,day)).getUTCDay(),[]);
+      }
     }
     for (const row of rows) {
-      const key=weekly?new Date(`${row.date}T00:00:00Z`).getUTCDay():filters.period==='quarter'?monday(row.date):`W${Math.min(row.excel_week,5)}`;
+      const key=weekly?new Date(`${row.date}T00:00:00Z`).getUTCDay():filters.period==='quarter'?monday(row.date):`W${row.excel_week}`;
       if (key===0) continue;
       if (!buckets.has(key)) buckets.set(key,[]);
       buckets.get(key).push(row);
@@ -173,9 +182,9 @@ export class ProductionService {
     const series={};
     for (const field of fields) series[field]=keys.map(key=>{
       const value=knownSum(buckets.get(key),field);
-      return value===null?null:value/(field.includes('minutes')?60:1);
+      return (value??0)/(field.includes('minutes')?60:1);
     });
-    series.backlog=keys.map(key=>Math.max(0,sum(buckets.get(key),'target')-sum(buckets.get(key),'delivered')));
+    series.backlog=keys.map(key=>sum(buckets.get(key),'target')-sum(buckets.get(key),'delivered'));
     const labels=weekly?keys.map(day=>weekdays[day]):keys;
     return {labels,series};
   }
@@ -268,6 +277,45 @@ export class ProductionService {
     return [['Entry type','Timestamp (Asia/Karachi UTC+05)','Line','Product','Model','Reporting date','Target','Line Off','Kanban','Actual Production','Good','Rejected','Delivered','Downtime minutes','Operator values'],
       ...this.rows(filters).map(r=>['daily',stamp(r.recorded_at),...identity(r.model_id),r.date,r.target,r.line_off,r.kanban,r.actual,r.good??'TBD',r.rejected??'TBD',r.delivered,r.downtime_minutes??'TBD','']),
       ...this.data.entries.filter(e=>ids.includes(e.model_id)&&this.dateInScope(filters,e.payload.effective_date)).map(e=>['operator',stamp(e.created_at),...identity(e.model_id),e.payload.effective_date,e.payload.target,e.payload.line_off,e.payload.kanban,'','TBD','TBD','','TBD',JSON.stringify(e.payload)])];
+  }
+}
+
+export class WorkbookMetrics extends ProductionService {
+  workbook = {daily:[],plans:[]};
+
+  get data() {
+    return {...super.data,...this.workbook};
+  }
+
+  weeks(filters) {
+    const [year,month]=filters.month.split('-').map(Number);
+    const offset=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7;
+    const days=new Date(Date.UTC(year,month,0)).getUTCDate();
+    return Array.from({length:Math.ceil((offset+days)/7)},(_,index)=>index+1);
+  }
+
+  summary(filters) {
+    const summary=super.summary(filters);
+    const rows=this.rows(filters);
+    const monthRows=this.monthRows(filters);
+    let opening=summary.opening;
+    if (filters.period==='quarter') {
+      const [year,month]=filters.month.split('-').map(Number);
+      const firstMonth=`${year}-${String(Math.floor((month-1)/3)*3+1).padStart(2,'0')}`;
+      const ids=this.models(filters).map(model=>model.id);
+      opening=sum(this.workbook.plans.filter(plan=>ids.includes(plan.model_id)&&plan.month.startsWith(firstMonth)),'opening_stock');
+    } else if (!rows.length) {
+      const ids=this.models(filters).map(model=>model.id);
+      opening=sum(this.workbook.plans.filter(plan=>ids.includes(plan.model_id)&&plan.month.startsWith(filters.month)),'opening_stock');
+    }
+    return {...summary,opening,
+      oem:summary.line_off,monthly_oem:sum(monthRows,'line_off'),
+      fg:opening+summary.actual-summary.delivered,
+      backlog:summary.line_off-summary.delivered,
+      coverage:percent(summary.actual+opening,summary.line_off),
+      extended_hours:sum(rows,'extended_hours'),
+      downtime_hours:summary.downtime_hours??0,
+      overall_efficiency:summary.oee??0};
   }
 }
 

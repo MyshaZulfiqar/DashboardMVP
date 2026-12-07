@@ -1,0 +1,107 @@
+const monthNames = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+const normalize = value => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g,'');
+const fieldByLabel = {
+  lineoff:'line_off',
+  kanban:'delivered',
+  production:'actual',
+  actualproduction:'actual',
+  extendedhours:'extended_hours',
+  downtime:'downtime_minutes',
+  noofpartsrejected:'rejected'
+};
+const lineAliases = {acprod:'acprod',acprodd:'acprod',heprod:'heprod',ecprod:'ecprod'};
+const productAliases = {hosetubehvac:'hosetubehvac',csm:'csmecm',ecm:'csmecm'};
+
+function numeric(cell, field) {
+  const value = cell?.v;
+  if (typeof value === 'number' && Number.isFinite(value) && cell.t !== 'e') {
+    const duration = /\[(?:h+|m+|s+)\]|h+:m+|m+:s+/i.test(cell.z ?? '');
+    if (duration && field === 'downtime_minutes') return value*1440;
+    if (duration && field === 'extended_hours') return value*24;
+    return value;
+  }
+  if (typeof value !== 'string') return 0;
+  const text = value.trim().replaceAll(',','');
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return Number(text);
+  if (field === 'downtime_minutes' || field === 'extended_hours') {
+    const match = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(text);
+    if (match) {
+      const minutes = Number(match[1])*60+Number(match[2])+Number(match[3] ?? 0)/60;
+      return field === 'downtime_minutes' ? minutes : minutes/60;
+    }
+  }
+  return 0;
+}
+
+function monthColumns(sheet, xlsx, lastColumn) {
+  const months = [];
+  let month;
+  for (let col=3;col<=lastColumn;col++) {
+    const value = row => sheet[xlsx.utils.encode_cell({r:row,c:col})]?.v;
+    const header = /^(\w+)(?:\s+(\d{4}))?$/.exec(String(value(0) ?? '').trim().toLowerCase());
+    const monthIndex = header ? monthNames.indexOf(header[1]) : -1;
+    if (monthIndex>=0) {
+      const year = Number(header[2] ?? 2026);
+      const number = monthIndex+1;
+      month = {key:`${year}-${String(number).padStart(2,'0')}`,days:[],opening:null,
+        lastDay:new Date(Date.UTC(year,number,0)).getUTCDate(),
+        offset:(new Date(Date.UTC(year,monthIndex,1)).getUTCDay()+6)%7};
+      months.push(month);
+    }
+    if (!month) continue;
+    if (normalize(value(1))==='monthlyopeningstock') month.opening=col;
+    const day=Number(value(1));
+    if (Number.isInteger(day) && day>=1 && day<=month.lastDay) month.days.push({col,day});
+  }
+  return months;
+}
+
+export function readWorkbook(bytes, catalog, xlsx=globalThis.XLSX) {
+  const workbook=xlsx.read(bytes,{type:'array',cellNF:true});
+  const daily=[], plans=[], seen=new Set();
+  for (const name of workbook.SheetNames) {
+    const line=catalog.lines.find(item=>normalize(item.name)===lineAliases[normalize(name)]);
+    const sheet=workbook.Sheets[name];
+    if (!line || !sheet['!ref']) continue;
+    const last=xlsx.utils.decode_range(sheet['!ref']).e;
+    const months=monthColumns(sheet,xlsx,last.c);
+    if (!months.length) continue;
+    const cell=(r,c)=>sheet[xlsx.utils.encode_cell({r,c})];
+    let product, group;
+    const groups=[];
+    for (let row=2;row<=last.r;row++) {
+      const productName=normalize(cell(row,0)?.v);
+      if (productName) {
+        product=catalog.products.find(item=>item.line_id===line.id && normalize(item.name)===(productAliases[productName] ?? productName));
+        group=null;
+      }
+      const code=normalize(cell(row,1)?.v);
+      if (code) {
+        const candidates=catalog.models.filter(item=>item.product_id===product?.id && normalize(item.model_code)===code);
+        const model=candidates.find(item=>normalize(item.name)===code) ?? candidates[0];
+        group=model ? {model,firstRow:row,fields:{}} : null;
+        if (group) groups.push(group);
+      }
+      const field=fieldByLabel[normalize(cell(row,2)?.v)];
+      if (group && field) group.fields[field]=row;
+    }
+    for (const {model,firstRow,fields} of groups) {
+      for (const month of months) {
+        const key=`${model.id}/${month.key}`;
+        if (seen.has(key)) throw new Error(`Duplicate workbook section for ${model.model_code} in ${name}, ${month.key}.`);
+        seen.add(key);
+        const opening=month.opening===null ? 0 : numeric(cell(fields.line_off ?? firstRow,month.opening),'opening_stock');
+        plans.push({model_id:model.id,month:`${month.key}-01`,opening_stock:opening});
+        for (const {col,day} of month.days) {
+          const record={model_id:model.id,date:`${month.key}-${String(day).padStart(2,'0')}`,excel_week:Math.floor((day-1+month.offset)/7)+1};
+          for (const field of Object.values(fieldByLabel)) record[field]=fields[field]===undefined ? 0 : numeric(cell(fields[field],col),field);
+          record.target=record.line_off;
+          record.kanban=record.delivered;
+          daily.push(record);
+        }
+      }
+    }
+  }
+  if (!plans.length) throw new Error('No matching production tables were found in the workbook.');
+  return {daily:daily.sort((a,b)=>a.date.localeCompare(b.date)),plans};
+}

@@ -222,3 +222,6 @@
   [data-screen="ai-analytics"] .coming-icon { font-size: 52px; margin: 0; }
   [data-screen="ai-analytics"] .coming h2 { margin: 8px 0; }
 }
+
+.workbook-source { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0 0 12px; color:var(--muted); font-size:12px; }
+.workbook-source[hidden] { display:none; }
