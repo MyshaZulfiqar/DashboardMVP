@@ -89,7 +89,7 @@ function metricsView(s) {
     ${kpi('Extended Hours','TBD','',[])}
     ${kpi('Overall Efficiency',pct(s.assumed_efficiency),'',[])}
   </div>
-  <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>Kanban <b>${n(s.kanban)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span><span>Actual production <b>${pct(s.attainment)} of target</b></span></div>
+  <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
   ${filters.period==='quarter'&&filters.month>='2026-10'?'<p class="chart-note">Q4 is partial: October only; November–December are not supplied.</p>':''}
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
   <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Target vs Production','target-chart','Units · selected period')}${missingCard('Downtime','Actual and predicted downtime are not supplied in the workbook.')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-donut','',true)}${missingCard('Good Parts','Quality breakdown is not supplied.')}${missingCard('Rejected Parts','Rejection quantities are not supplied.')}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
