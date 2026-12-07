@@ -99,7 +99,7 @@ function metricsView(s) {
   </div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
-  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Downtime','downtime-chart',`${hours(s.downtime_hours)} hours`)}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart')}${chartCard('Good Parts','good-chart')}${chartCard('Rejected Parts','rejected-chart')}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
+  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Downtime','downtime-chart',`${hours(s.downtime_hours)} hours`)}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart','Shortfalls by period',true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts();
 }
 function drawCharts() {
@@ -113,15 +113,20 @@ function drawCharts() {
   }
   make('target-chart','bar',[{label:'Line-off',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
   make('downtime-chart','bar',[{label:'Downtime',data:s.downtime_minutes,backgroundColor:palette[0]}]);
-  make('backlog-chart','bar',[{label:'Backlog',data:s.backlog,backgroundColor:palette[1]}]);
-  make('good-chart','bar',[{label:'Good parts',data:s.good,backgroundColor:palette[2]}]);
-  make('rejected-chart','bar',[{label:'Rejected parts',data:s.rejected,backgroundColor:palette[4]}]);
-  for (const [id,key] of [['production','actual'],['delivered','delivered']]) {
-    const values=[...s[key]],names=[...labels];
-    const chartTarget=s.target.reduce((a,b)=>a+b,0);
-    names.push(id==='production'?'Remaining line-off':'Remaining OEM');
-    values.push(Math.max(0,chartTarget-values.reduce((a,b)=>a+b,0)));
-    make(`${id}-donut`,'doughnut',[{data:values,backgroundColor:values.map((_,i)=>palette[i%palette.length]),borderWidth:0}],names);
+  const chartTarget=s.target.reduce((a,b)=>a+b,0);
+  for (const [id,key,remainder] of [
+    ['production-donut','actual','Remaining line-off'],
+    ['backlog-chart','backlog'],
+    ['good-chart','good'],
+    ['rejected-chart','rejected'],
+    ['delivered-donut','delivered','Remaining OEM']
+  ]) {
+    const values=s[key].map(value=>Math.max(0,value)),names=[...labels];
+    if(remainder){
+      names.push(remainder);
+      values.push(Math.max(0,chartTarget-values.reduce((a,b)=>a+b,0)));
+    }
+    make(id,'doughnut',[{data:values,backgroundColor:values.map((_,i)=>palette[i%palette.length]),borderWidth:0}],names);
   }
 }
 function floorView(s) {
