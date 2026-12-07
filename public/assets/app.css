@@ -228,3 +228,32 @@
 .workbook-source:not(:has(#workbook-status:not(:empty))) { display:none; }
 .page-heading-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
 .page-heading { gap:12px; }
+
+body.is-loading { overflow:hidden; }
+.loading-overlay {
+  position:fixed;
+  inset:0;
+  z-index:100;
+  display:grid;
+  place-items:center;
+  background:rgba(6,20,44,.93);
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  transition:opacity 180ms ease-out, visibility 0s linear 180ms;
+}
+.is-loading .loading-overlay {
+  opacity:1;
+  visibility:visible;
+  pointer-events:auto;
+  transition:none;
+}
+.loading-overlay img { width:clamp(92px,12vw,132px); height:auto; }
+.loading-overlay span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+@media (prefers-reduced-motion:reduce) {
+  .loading-overlay { transition:none; }
+}
+@media (scripting:none) {
+  body.is-loading { overflow:auto; }
+  .loading-overlay { display:none; }
+}

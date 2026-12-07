@@ -12,7 +12,12 @@
   <script defer src="/assets/vendor/xlsx.mini.min.js"></script>
   <script type="module" src="/assets/app.js"></script>
 </head>
-<body>
+<body class="is-loading">
+  <div class="loading-overlay" id="loading-screen" role="status">
+    <img src="/assets/logo.png" width="132" height="132" alt="" fetchpriority="high">
+    <span id="loading-label">Loading Line Metrics</span>
+  </div>
+  <div id="dashboard" inert>
   <header>
     <a class="brand" href="#line-metrics"><img class="brand-logo" src="/assets/logo.png" width="46" height="46" alt="Company logo"><span>TSB <b>PRODUCTION</b><small>THERMAL SYSTEMS · OPERATIONS</small></span></a>
     <div class="header-right"><span class="demo-badge">DEMO WORKSPACE</span><button id="theme" type="button" aria-label="Toggle light and dark theme">◐ <span>Theme</span></button></div>
@@ -44,9 +49,10 @@
       <span id="workbook-status" role="status">Open DATA_TSB.xlsx to load your production figures.</span>
     </div>
     <div id="message" role="status" aria-live="polite" hidden></div>
-    <div id="content"><section class="panel"><p id="loading-screen" role="status">Loading Line Metrics</p></section></div>
+    <div id="content"></div>
     <footer></footer>
   </main>
+  </div>
   <noscript>This dashboard requires JavaScript to display production data.</noscript>
 </body>
 </html>

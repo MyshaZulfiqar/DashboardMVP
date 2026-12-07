@@ -29,10 +29,8 @@ let alertState = 'active';
 let screen = () => Object.hasOwn(titles,location.hash.slice(1)) ? location.hash.slice(1) : 'line-metrics';
 
 function showLoadingScreen() {
-  const loading=document.getElementById('loading-screen');
-  if(!loading)return;
   const title=titles[screen()];
-  loading.textContent=`Loading ${title}`;
+  document.getElementById('loading-label').textContent=`Loading ${title}`;
   document.getElementById('page-title').textContent=title;
   document.getElementById('updated').textContent=`Loading ${title}`;
   document.title=`${title} · TSB PRODUCTION`;
@@ -349,8 +347,14 @@ async function init(){
       if(`${file.lastModified}/${file.size}`!==workbookStamp)await loadWorkbook(file,workbookHandle);
     });
   },5000);
-  refreshSharedWorkbook();
+  await refreshSharedWorkbook();
   setInterval(()=>{if(screen()==='shop-floor'){service.repo.sync();render();}},30000);
   setInterval(()=>{if(screen()==='control-end'&&displayedControlDate!==plantDate()){service.repo.sync();render();}if(screen()==='shop-floor'){if(displayedFloorDate!==plantDate()){service.repo.sync();render();}else updateFloorClock();}},1000);
 }
-init().catch(error=>{content.innerHTML=`<section class="panel"><h2>Unable to load dashboard</h2><p>${esc(error.message)}</p><p>Serve the public folder over HTTP, or refresh your Vercel deployment.</p></section>`;});
+init().catch(error=>{
+  content.innerHTML=`<section class="panel"><h2>Unable to load dashboard</h2><p>${esc(error.message)}</p><p>Serve the public folder over HTTP, or refresh your Vercel deployment.</p></section>`;
+}).finally(()=>{
+  document.getElementById('loading-screen').setAttribute('aria-hidden','true');
+  document.getElementById('dashboard').inert=false;
+  document.body.classList.remove('is-loading');
+});
