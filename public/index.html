@@ -22,7 +22,13 @@
     <span class="nav-note">Production intelligence</span>
   </nav>
   <main>
-    <div class="page-heading"><div><p class="eyebrow">OPERATIONS OVERVIEW</p><h1 id="page-title">Line Metrics</h1></div><div class="updated">● <span id="updated">Loading Line Metrics</span><small>Pakistan Standard Time · UTC+05</small></div></div>
+    <div class="page-heading">
+      <div><p class="eyebrow">OPERATIONS OVERVIEW</p><h1 id="page-title">Line Metrics</h1></div>
+      <div class="page-heading-actions">
+        <button class="primary" id="open-workbook" type="button" hidden>Open Excel workbook</button>
+        <div class="updated">● <span id="updated">Loading Line Metrics</span><small>Pakistan Standard Time · UTC+05</small></div>
+      </div>
+    </div>
     <form class="filters" id="filters">
       <label>Line<select name="line" aria-label="Line"></select></label>
       <label>Product<select name="product" aria-label="Product"></select></label>
@@ -34,7 +40,6 @@
     </form>
     <p class="storage-note" id="storage-note">Control End changes are saved in this browser.</p>
     <div class="workbook-source" id="workbook-source" hidden>
-      <button class="primary" id="open-workbook" type="button">Open Excel workbook</button>
       <input id="workbook-file" type="file" accept=".xlsx" hidden>
       <span id="workbook-status" role="status">Open DATA_TSB.xlsx to load your production figures.</span>
     </div>

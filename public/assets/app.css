@@ -225,3 +225,6 @@
 
 .workbook-source { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0 0 12px; color:var(--muted); font-size:12px; }
 .workbook-source[hidden] { display:none; }
+.workbook-source:not(:has(#workbook-status:not(:empty))) { display:none; }
+.page-heading-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
+.page-heading { gap:12px; }

@@ -176,6 +176,7 @@ function render() {
   else if(!filtersForm.isConnected)document.getElementById('storage-note').before(filtersForm);
   document.getElementById('storage-note').hidden=current!=='control-end';
   document.getElementById('workbook-source').hidden=current!=='line-metrics';
+  workbookButton.hidden=current!=='line-metrics' || Boolean(sharedWorkbookVersion);
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
@@ -246,7 +247,7 @@ async function loadWorkbook(file,handle) {
   localWorkbook=true;
   workbookHandle=handle;
   workbookStamp=`${file.lastModified}/${file.size}`;
-  workbookStatus.textContent=`${file.name} · ${handle?'Checking for saves every 5 seconds':'Reopen this file after saving changes'} · Updated ${dateTime(new Date().toISOString())}`;
+  workbookStatus.textContent='';
   if(screen()==='line-metrics')render();
 }
 
