@@ -37,11 +37,8 @@ function renderFilters() {
   selectOptions(filtersForm.elements.line,data.lines,filters.line,'All lines');
   const products=data.products.filter(p=>!filters.line||String(p.line_id)===filters.line);
   selectOptions(filtersForm.elements.product,products,filters.product,'All products');
-  const models=service.modelOptions(filters);
-  const names=[...new Map(models.map(model=>[model.name,model])).values()].sort((a,b)=>a.name.localeCompare(b.name));
-  selectOptions(filtersForm.elements.model,names.map(model=>({
-    id:model.name,name:model.vehicle?`${model.vehicle} · ${model.name}`:model.name
-  })),filters.model,'All models');
+  const codes=service.modelOptions(filters);
+  selectOptions(filtersForm.elements.model,codes.map(code=>({id:code,name:code})),filters.model,'All models');
   const isControl=screen()==='control-end';
   const reportFields=['month','period','week'];
   for(const name of reportFields){
@@ -236,7 +233,9 @@ async function init(){
   if(!/^[1-6]$/.test(filters.week))filters.week='1';
   if(!service.data.lines.some(l=>String(l.id)===filters.line))filters.line='';
   if(!service.data.products.some(p=>String(p.id)===filters.product&&(!filters.line||String(p.line_id)===filters.line)))filters.product='';
-  if(!service.modelOptions(filters).some(m=>m.name===filters.model))filters.model='';
+  if(filters.model&&!service.modelOptions(filters).includes(filters.model)) {
+    filters.model=service.models(filters)[0]?.model_code??'';
+  }
   if(!service.repo.persistent)document.getElementById('storage-note').textContent='Browser storage is unavailable or invalid. Allow storage to save changes.';
   render();
   setInterval(()=>{if(screen()==='shop-floor'){service.repo.sync();render();}},30000);

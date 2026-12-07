@@ -61,10 +61,17 @@ export class ProductionService {
   get data() { return this.repo.state; }
   models(filters) {
     const productIds = this.data.products.filter(p => (!filters.line || String(p.line_id) === filters.line) && (!filters.product || String(p.id) === filters.product)).map(p => p.id);
-    return this.data.models.filter(m => productIds.includes(m.product_id) && (!filters.model || m.name === filters.model));
+    return this.data.models.filter(m => productIds.includes(m.product_id) && (!filters.model || m.model_code === filters.model || m.name === filters.model));
   }
   modelOptions(filters) {
-    return this.models({...filters,model:''}).filter(model=>model.source!=='workbook aggregate');
+    const codes = new Set(this.models({...filters,model:''}).map(model=>model.model_code));
+    return this.repo.catalog.model_codes.filter(code=>codes.has(code));
+  }
+  entryModel(filters) {
+    const models = this.models(filters);
+    if (models.length === 1) return models[0];
+    if (!filters.model || new Set(models.map(model=>model.product_id)).size !== 1) return null;
+    return models.find(model=>model.name===filters.model) ?? null;
   }
   monthRows(filters) {
     const ids = this.models(filters).map(m => m.id);
@@ -180,12 +187,12 @@ export class ProductionService {
       production:null,downtime_minutes:null,oee:null};
   }
   controlInitial(filters) {
-    const models=this.models(filters);
-    if(models.length!==1)return null;
-    const model=models[0],today=plantDate(),month=today.slice(0,7);
+    const model=this.entryModel(filters);
+    if(!model)return null;
+    const today=plantDate(),month=today.slice(0,7);
     const row=this.data.daily.find(r=>r.model_id===model.id&&r.date===today&&r.recorded_at);
     const plan=this.data.plans.find(p=>p.model_id===model.id&&p.month===`${month}-01`&&p.controller_set_at);
-    const machine=this.machines(filters).find(m=>m.updated_at&&plantDate(new Date(m.updated_at))===today);
+    const machine=this.data.machines.find(m=>m.model_id===model.id&&m.updated_at&&plantDate(new Date(m.updated_at))===today);
     return {target:row?.target??0,line_off:row?.line_off??0,
       opening_stock:plan?.opening_stock??0,oem_requirement:plan?.oem_requirement??0,
       monthly_locked:Boolean(plan),monthly_set_at:plan?.controller_set_at||null,
@@ -193,13 +200,13 @@ export class ProductionService {
       effective_date:today,month};
   }
   saveMonthly(filters,values) {
-    const models=this.models(filters);
-    if(models.length!==1)throw new Error('Select one product and model before saving.');
+    const model=this.entryModel(filters);
+    if(!model)throw new Error('Select one product and model before saving.');
     for(const key of ['opening_stock','oem_requirement']) {
       if(!Number.isSafeInteger(values[key])||values[key]<0||values[key]>1000000000)throw new Error('Enter whole numbers from 0 to 1,000,000,000.');
     }
     this.repo.sync();
-    const modelId=models[0].id,now=new Date().toISOString(),month=`${plantDate().slice(0,7)}-01`;
+    const modelId=model.id,now=new Date().toISOString(),month=`${plantDate().slice(0,7)}-01`;
     if(this.data.plans.some(p=>p.model_id===modelId&&p.month===month&&p.controller_set_at))throw new Error('Monthly settings are already saved for this model. They unlock at the start of the next month.');
     this.repo.transact(state=>{
       let plan=state.plans.find(p=>p.model_id===modelId&&p.month===month);
@@ -209,8 +216,8 @@ export class ProductionService {
     });
   }
   saveControl(filters,values) {
-    const models=this.models(filters);
-    if(models.length!==1)throw new Error('Select one product and model before saving.');
+    const model=this.entryModel(filters);
+    if(!model)throw new Error('Select one product and model before saving.');
     for(const key of ['target','line_off']) {
       if(!Number.isSafeInteger(values[key])||values[key]<0||values[key]>1000000000)throw new Error('Enter whole numbers from 0 to 1,000,000,000.');
     }
@@ -218,7 +225,7 @@ export class ProductionService {
     if(values.running&&values.status!=='running')throw new Error('A running machine requires Running status.');
     if(values.status!=='unknown'&&(!values.running||values.status!=='running')&&!values.stop_reason.trim())throw new Error('Enter a reason when the machine is stopped.');
     if(values.stop_reason.length>200)throw new Error('Stop reason must be 200 characters or fewer.');
-    const modelId=models[0].id,now=new Date().toISOString(),effectiveDate=plantDate(new Date(now));
+    const modelId=model.id,now=new Date().toISOString(),effectiveDate=plantDate(new Date(now));
     this.repo.sync();
     this.repo.transact(state=>{
       let row=state.daily.find(r=>r.model_id===modelId&&r.date===effectiveDate);
@@ -239,11 +246,11 @@ export class ProductionService {
     });
   }
   saveAlert(filters, values) {
-    const models = this.models(filters);
-    if (models.length !== 1) throw new Error('Select one product and model before dispatching.');
+    const model = this.entryModel(filters);
+    if (!model) throw new Error('Select one product and model before dispatching.');
     if (!['Production','Safety','Quality','Maintenance'].includes(values.alert_type) || !['critical','warning','info'].includes(values.severity)) throw new Error('Select a valid alert type and severity.');
     if (!values.area.trim() || !values.description.trim() || values.area.length>100 || values.description.length>1000) throw new Error('Enter an affected area and description within the field limits.');
-    this.repo.transact(state=>state.alerts.push({id:crypto.randomUUID(),model_id:models[0].id,reporting_month:`${filters.month}-01`,...values,created_at:new Date().toISOString(),resolved_at:null}));
+    this.repo.transact(state=>state.alerts.push({id:crypto.randomUUID(),model_id:model.id,reporting_month:`${filters.month}-01`,...values,created_at:new Date().toISOString(),resolved_at:null}));
   }
   resolveAlert(filters,id) {
     const alert = this.alerts(filters).find(a=>String(a.id)===id);
