@@ -1,3 +1,5 @@
+import {workbookWeekOffset} from './data.js';
+
 const monthNames = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 const normalize = value => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g,'');
 const fieldByLabel = {
@@ -45,7 +47,7 @@ function monthColumns(sheet, xlsx, lastColumn) {
       const number = monthIndex+1;
       month = {key:`${year}-${String(number).padStart(2,'0')}`,days:[],opening:null,
         lastDay:new Date(Date.UTC(year,number,0)).getUTCDate(),
-        offset:(new Date(Date.UTC(year,monthIndex,1)).getUTCDay()+6)%7};
+        offset:workbookWeekOffset(year,number)};
       months.push(month);
     }
     if (!month) continue;
@@ -93,7 +95,7 @@ export function readWorkbook(bytes, catalog, xlsx=globalThis.XLSX) {
         const opening=month.opening===null ? 0 : numeric(cell(fields.line_off ?? firstRow,month.opening),'opening_stock');
         plans.push({model_id:model.id,month:`${month.key}-01`,opening_stock:opening});
         for (const {col,day} of month.days) {
-          const record={model_id:model.id,date:`${month.key}-${String(day).padStart(2,'0')}`,excel_week:Math.floor((day-1+month.offset)/7)+1};
+          const record={model_id:model.id,date:`${month.key}-${String(day).padStart(2,'0')}`,excel_week:Math.max(1,Math.floor((day-1+month.offset)/7)+1)};
           for (const field of Object.values(fieldByLabel)) record[field]=fields[field]===undefined ? 0 : numeric(cell(fields[field],col),field);
           record.target=record.line_off;
           record.kanban=record.delivered;

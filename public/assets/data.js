@@ -7,6 +7,11 @@ export function plantDate(now = new Date()) {
 }
 const isoDay = date => date.toISOString().slice(0, 10);
 const weekdays = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+export function workbookWeekOffset(year,month) {
+  const day=new Date(Date.UTC(year,month-1,1)).getUTCDay();
+  // A leading Sunday belongs to Week 1 but does not create its own workweek.
+  return day-1;
+}
 const monday = value => {
   const day = new Date(`${value}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
@@ -106,8 +111,9 @@ export class ProductionService {
     }
     if(!value.startsWith(filters.month))return false;
     if(filters.period!=='week')return true;
-    const offset=(new Date(`${filters.month}-01T00:00:00Z`).getUTCDay()+6)%7;
-    return Math.floor((Number(value.slice(8,10))-1+offset)/7)+1===Number(filters.week);
+    const [year,month]=filters.month.split('-').map(Number);
+    const offset=workbookWeekOffset(year,month);
+    return Math.max(1,Math.floor((Number(value.slice(8,10))-1+offset)/7)+1)===Number(filters.week);
   }
   alerts(filters, resolved = false) {
     const ids = this.models(filters).map(m => m.id);
@@ -165,7 +171,7 @@ export class ProductionService {
     }
     if (weekly) {
       const [year,month]=filters.month.split('-').map(Number);
-      const offset=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7;
+      const offset=workbookWeekOffset(year,month);
       const firstDay=(Number(filters.week)-1)*7-offset+1;
       const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
       for (let day=Math.max(1,firstDay);day<=Math.min(lastDay,firstDay+5);day++) {
@@ -289,7 +295,7 @@ export class WorkbookMetrics extends ProductionService {
 
   weeks(filters) {
     const [year,month]=filters.month.split('-').map(Number);
-    const offset=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7;
+    const offset=workbookWeekOffset(year,month);
     const days=new Date(Date.UTC(year,month,0)).getUTCDate();
     return Array.from({length:Math.ceil((offset+days)/7)},(_,index)=>index+1);
   }
