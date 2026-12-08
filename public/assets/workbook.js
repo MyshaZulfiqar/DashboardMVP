@@ -59,10 +59,43 @@ function monthColumns(sheet, xlsx, lastColumn) {
 }
 
 export function readWorkbook(bytes, catalog, xlsx=globalThis.XLSX) {
+  return readTables(xlsx.read(bytes,{type:'array',cellNF:true}),catalog,xlsx);
+}
+
+export function readHeWorkbook(bytes, xlsx=globalThis.XLSX) {
   const workbook=xlsx.read(bytes,{type:'array',cellNF:true});
+  const name=workbook.SheetNames.find(name=>['he','heprod'].includes(normalize(name)));
+  if(!name)throw new Error('Choose a workbook with an HE PROD sheet.');
+  const sheet=workbook.Sheets[name];
+  const catalog={lines:[{id:2,name:'HE PROD'}],products:[],models:[],model_codes:[]};
+  const [header,...rows]=xlsx.utils.sheet_to_json(sheet,{header:1,blankrows:false});
+  if(normalize(header?.[0])!=='product' || normalize(header?.[1])!=='model'){
+    throw new Error('The HE sheet needs Product and Model columns.');
+  }
+  let product;
+  for(const [rawProduct,rawModel] of rows){
+    const productName=String(rawProduct??'').trim();
+    const model=String(rawModel??'').trim();
+    if(productName){
+      product=catalog.products.find(item=>normalize(item.name)===normalize(productName));
+      if(!product){
+        product={id:catalog.products.length+1,line_id:2,name:productName};
+        catalog.products.push(product);
+      }
+    }
+    if(!product || !model || catalog.models.some(item=>item.product_id===product.id && normalize(item.name)===normalize(model)))continue;
+    const code=catalog.model_codes.find(code=>normalize(code)===normalize(model))??model;
+    catalog.models.push({id:catalog.models.length+1,product_id:product.id,name:model,model_code:code});
+    if(!catalog.model_codes.includes(code))catalog.model_codes.push(code);
+  }
+  const tables=readTables({SheetNames:[name],Sheets:{[name]:sheet}},catalog,xlsx,true);
+  return {catalog,tables};
+}
+
+function readTables(workbook,catalog,xlsx,heOnly=false) {
   const daily=[], plans=[], seen=new Set();
   for (const name of workbook.SheetNames) {
-    const line=catalog.lines.find(item=>normalize(item.name)===lineAliases[normalize(name)]);
+    const line=heOnly?catalog.lines[0]:catalog.lines.find(item=>normalize(item.name)===lineAliases[normalize(name)]);
     const sheet=workbook.Sheets[name];
     if (!line || !sheet['!ref']) continue;
     const last=xlsx.utils.decode_range(sheet['!ref']).e;
@@ -74,7 +107,8 @@ export function readWorkbook(bytes, catalog, xlsx=globalThis.XLSX) {
     for (let row=2;row<=last.r;row++) {
       const productName=normalize(cell(row,0)?.v);
       if (productName) {
-        product=catalog.products.find(item=>item.line_id===line.id && normalize(item.name)===(productAliases[productName] ?? productName));
+        const catalogName=heOnly?productName:(productAliases[productName] ?? productName);
+        product=catalog.products.find(item=>item.line_id===line.id && normalize(item.name)===catalogName);
         group=null;
       }
       const code=normalize(cell(row,1)?.v);

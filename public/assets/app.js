@@ -1,7 +1,14 @@
 import {ProductionRepository, ProductionService, WorkbookMetrics, STORAGE_KEY, plantDate} from './data.js';
-import {readWorkbook} from './workbook.js';
+import {readHeWorkbook, readWorkbook} from './workbook.js';
 
-const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics','ai-analytics':'AI Analytics'};
+const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE','ai-analytics':'AI Analytics'};
+const HE_STORAGE_KEY = 'tsb-he-workbook-v1';
+const heModels = ['178B','046D','481D','164D','Y4J','YLA','H100','AM/Others'];
+const defaultHeCatalog = {
+  lines:[{id:2,name:'HE PROD'}],products:[{id:1,line_id:2,name:'CSM'}],
+  models:heModels.map((code,index)=>({id:index+1,product_id:1,name:code,model_code:code})),
+  model_codes:heModels
+};
 const content = document.getElementById('content');
 const filtersForm = document.getElementById('filters');
 const workbookButton = document.getElementById('open-workbook');
@@ -17,6 +24,8 @@ const esc = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<
 const dateTime = value => value ? new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',dateStyle:'medium',timeStyle:'medium'}).format(new Date(value)) : 'Not recorded';
 let service;
 let metrics;
+let heWorkbook;
+let heFilters={product:'',model:'',period:'month',month:'2026-10',week:'1'};
 let workbookHandle;
 let workbookStamp;
 let readingWorkbook = false;
@@ -92,19 +101,71 @@ function periodLabel() {
   if(filters.period==='week')return `${filters.month} · W${filters.week}`;
   return filters.month;
 }
-function metricsView(s) {
-  content.innerHTML=`<div class="kpis">
+function metricCards(s,month) {
+  return `<div class="kpis">
     ${kpi('Line-off',s.line_off)}
-    ${kpi('Monthly OEM Requirement',s.monthly_oem,`<small>${filters.month}</small>`)}
+    ${kpi('Monthly OEM Requirement',s.monthly_oem,`<small>${month}</small>`)}
     ${kpi('Production',s.actual,kpiProgress(s.actual,s.line_off,'of Line-off'),'green')}
     ${kpi('Delivered',s.delivered,kpiProgress(s.delivered,s.oem,'of requirement met'))}
     ${kpi('FG Stock',s.fg,`<small>${decimal(s.days_cover)} days of cover</small>`)}
     ${kpi('Backlog',s.backlog)}
-  </div>
+  </div>`;
+}
+function metricsView(s) {
+  content.innerHTML=`${metricCards(s,filters.month)}
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
   <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Line-off & Production Trend','production-trend','Green ahead · Red behind')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
+}
+function setHeWorkbook(workbook) {
+  heWorkbook=workbook;
+  if(!workbook)return;
+  const populated=workbook.tables.daily.filter(row=>row.line_off || row.actual || row.delivered || row.extended_hours || row.downtime_minutes).map(row=>row.date.slice(0,7));
+  const openingMonths=workbook.tables.plans.filter(plan=>plan.opening_stock).map(plan=>plan.month.slice(0,7));
+  const allMonths=workbook.tables.plans.map(plan=>plan.month.slice(0,7));
+  const latest=[...populated,...openingMonths].sort().at(-1)??allMonths.sort().at(-1);
+  heFilters={product:'',model:'',period:'month',month:latest,week:'1'};
+}
+function heView() {
+  const catalog=heWorkbook?.catalog??defaultHeCatalog;
+  const report=new WorkbookMetrics({catalog,state:{...catalog,machines:[],alerts:[]}});
+  if(heWorkbook)report.workbook=heWorkbook.tables;
+  const months=[...new Set(report.workbook.plans.map(plan=>plan.month.slice(0,7)))].sort().reverse();
+  if(!months.length)months.push(heFilters.month);
+  const views=months.flatMap(month=>{
+    const name=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`));
+    return ['month','week'].map(period=>({id:`${month}:${period}`,name:`${name} · ${period==='month'?'Month':'Week'}`}));
+  });
+  const quarters=new Set();
+  for(const month of months){
+    const [year,number]=month.split('-').map(Number);
+    const name=`Q${Math.ceil(number/3)} ${year}`;
+    if(quarters.has(name))continue;
+    quarters.add(name);
+    views.push({id:`${month}:quarter`,name});
+  }
+  content.innerHTML=`<div class="he-workbook">
+    <label for="he-workbook-file">Upload Excel workbook</label>
+    <input id="he-workbook-file" type="file" accept=".xlsx">
+    <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Upload DATA_TSB.xlsx to load HE figures.'}</span>
+  </div>
+  <div class="filters" id="he-filters">
+    <label>Product<select name="product"></select></label>
+    <label>Model<select name="model"></select></label>
+    <label>View<select name="view"></select></label>
+    <label>Week<select name="week" ${heFilters.period==='week'?'':'disabled'}></select></label>
+  </div>
+  ${metricCards(report.summary(heFilters),heFilters.month)}`;
+  const heForm=document.getElementById('he-filters');
+  selectOptions(heForm.querySelector('[name=product]'),catalog.products,heFilters.product,'All products');
+  selectOptions(heForm.querySelector('[name=model]'),report.modelOptions(heFilters).map(name=>({id:name,name})),heFilters.model,'All models');
+  const view=heForm.querySelector('[name=view]');
+  view.innerHTML=views.map(item=>`<option value="${item.id}">${item.name}</option>`).join('');
+  view.value=`${heFilters.month}:${heFilters.period}`;
+  const week=heForm.querySelector('[name=week]');
+  week.innerHTML=report.weeks(heFilters).map(value=>`<option value="${value}">W${value}</option>`).join('');
+  week.value=heFilters.week;
 }
 function drawCharts(summary) {
   if (!window.Chart) return;
@@ -217,15 +278,15 @@ function controlView() {
 }
 function render() {
   while(charts.length) charts.pop().destroy();
-  if(screen()!=='shop-floor')renderFilters();
   const current=screen();
+  if(current!=='shop-floor' && current!=='he')renderFilters();
   document.body.dataset.screen=current;
   const isFloor=current==='shop-floor';
   displayedFloorDate=isFloor?plantDate():null;
   displayedControlDate=current==='control-end'?plantDate():null;
   const summary=isFloor?service.floorSnapshot():current==='line-metrics'?metrics.summary(filters):null;
   // Detach filter controls entirely on Shop Floor; restore the same form on reporting/control screens.
-  if(isFloor)filtersForm.remove();
+  if(isFloor || current==='he')filtersForm.remove();
   else if(!filtersForm.isConnected)document.getElementById('storage-note').before(filtersForm);
   document.getElementById('storage-note').hidden=current!=='control-end';
   document.getElementById('workbook-source').hidden=current!=='line-metrics';
@@ -235,6 +296,7 @@ function render() {
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('selected',a.hash===`#${current}`);if(a.hash===`#${current}`)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   if(current==='line-metrics') metricsView(summary);
+  else if(current==='he') heView();
   else if(current==='shop-floor') floorView(summary);
   else if(current==='control-end') controlView();
   else content.innerHTML='<section class="panel coming"><span class="coming-icon">✧</span><p class="eyebrow">AI ANALYTICS</p><h2>Coming Soon / On Hold</h2><p>Production insights will be available here in a future release.</p></section>';
@@ -263,7 +325,45 @@ document.getElementById('theme').addEventListener('click',()=>{
   try{localStorage.setItem('tsb-theme',theme);}catch{/* Theme still works for this session. */}
   if(service)render();
 });
-content.addEventListener('change',event=>{
+content.addEventListener('change',async event=>{
+  if(screen()==='he'){
+    const field=event.target;
+    if(field.id==='he-workbook-file'){
+      const file=field.files[0];
+      if(!file)return;
+      field.disabled=true;
+      try {
+        const workbook=readHeWorkbook(await file.arrayBuffer());
+        let saved=true;
+        try { localStorage.setItem(HE_STORAGE_KEY,JSON.stringify(workbook)); }
+        catch { saved=false; }
+        setHeWorkbook(workbook);
+        if(screen()==='he'){
+          render();
+          if(saved)document.getElementById('message').hidden=true;
+          else message('HE figures loaded, but browser storage is unavailable. Upload again after reloading.',true);
+        }
+      } catch(error) {
+        if(screen()==='he')message(error.message,true);
+      } finally {
+        field.disabled=false;
+        field.value='';
+      }
+      return;
+    }
+    if(!field.closest('#he-filters'))return;
+    const {name,value}=field;
+    if(name==='view'){
+      [heFilters.month,heFilters.period]=value.split(':');
+      heFilters.week='1';
+    } else {
+      heFilters[name]=value;
+      if(name==='product')heFilters.model='';
+    }
+    render();
+    document.querySelector(`#he-filters [name="${name}"]`).focus();
+    return;
+  }
   if(event.target.id==='alert-filter'){alertState=event.target.value;render();}
   if(event.target.id==='status'){
     const form=event.target.form;form.elements.running.checked=event.target.value==='running';
@@ -403,6 +503,12 @@ workbookInput.addEventListener('change',()=>{
 async function init(){
   showLoadingScreen();
   try{const theme=localStorage.getItem('tsb-theme');if(['dark','light'].includes(theme))document.documentElement.dataset.theme=theme;}catch{}
+  try{
+    const stored=JSON.parse(localStorage.getItem(HE_STORAGE_KEY));
+    if(Array.isArray(stored?.tables?.daily)&&stored.tables.plans?.length&&Array.isArray(stored.catalog?.model_codes)){
+      setHeWorkbook(stored);
+    }
+  }catch{/* An unavailable or invalid local workbook can be replaced on the HE screen. */}
   const responses=await Promise.all([fetch('/data/demo.json'),fetch('/data/catalog.json')]);
   if(responses.some(response=>!response.ok))throw new Error('Dashboard data or variant catalog could not be loaded.');
   const [seed,catalog]=await Promise.all(responses.map(response=>response.json()));
