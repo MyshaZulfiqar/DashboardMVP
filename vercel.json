@@ -4,7 +4,8 @@
   "buildCommand": null,
   "outputDirectory": "public",
   "functions": {
-    "api/workbook.js": { "maxDuration": 20 }
+    "api/workbook.js": { "maxDuration": 20 },
+    "api/workbook-snapshot.js": { "maxDuration": 20 }
   },
   "headers": [
     { "source": "/(.*)", "headers": [

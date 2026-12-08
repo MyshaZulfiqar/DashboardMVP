@@ -1,0 +1,7 @@
+{
+  "name": "tsb-dashboard",
+  "private": true,
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2"
+  }
+}

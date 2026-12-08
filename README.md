@@ -1,6 +1,6 @@
 # TSB PRODUCTION — MVP2
 
-A responsive production-monitoring dashboard made with **HTML, CSS and vanilla JavaScript**. No package installation or build step is required. Chart.js and the SheetJS workbook reader are bundled locally. The shared workbook feed uses a Vercel Node.js function. All runtime assets are served from this project, with no CDN dependency.
+A responsive production-monitoring dashboard made with **HTML, CSS and vanilla JavaScript**. Chart.js and the SheetJS workbook reader are bundled locally. Vercel Node.js functions handle shared workbook imports, Neon storage and the optional SharePoint feed.
 
 The Django implementation remains on branch **MVP1**. This branch, **MVP2**, is the static implementation prepared for Vercel.
 
@@ -35,6 +35,16 @@ Alternatively, with Vercel CLI installed and authenticated, run `vercel` from th
 Dark mode is the default; the theme toggle persists the choice. Filters scope all calculations, machines, alerts and exports. Screen navigation and filters are retained in the URL; hash routes require no server rewrites.
 
 ## Line Metrics workbook
+
+### Save workbook imports in Neon
+
+Connect Neon to the Vercel project and confirm the pooled `DATABASE_URL` is available in the intended environment. Add a sensitive `WORKBOOK_IMPORT_TOKEN` of at least 32 characters. Generate a random value, for example with `openssl rand -hex 32`, and share it only with workbook importers. Redeploy after setting the variables. Vercel installs the Neon driver from the package lockfile.
+
+In Line Metrics, choose **Import shared workbook**, select the XLSX file, enter the import key, and select **Save workbook**. Each successful import stores the full parsed workbook as a new dated snapshot. The first import creates the table automatically. Files and parsed data are limited to 3 MB. On refresh or another device, Line Metrics reads the latest saved snapshot and shows its import time. The workbook file and import key are never stored in browser storage. The server returns parsed metrics to anyone who can access the deployment. Use deployment protection if access should be restricted.
+
+Preview deployments with automatic Neon branching can start on a different database branch. Import test data into that preview separately. Production uses its own stable database. Saved snapshots take precedence over the optional SharePoint feed. A failed import leaves the previous snapshot active.
+
+### Local preview and SharePoint feed
 
 Open `DATA_TSB.xlsx` in Line Metrics to preview it in your browser. On browsers that grant file access, such as desktop Chrome and Edge, leave the dashboard open and save the same workbook in Excel. The dashboard checks for saved edits every five seconds. The fallback file picker loads a snapshot that can be reopened after an edit. The workbook stays in the browser in local preview mode.
 

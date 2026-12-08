@@ -31,6 +31,7 @@
       <div><p class="eyebrow">OPERATIONS OVERVIEW</p><h1 id="page-title">Line Metrics</h1></div>
       <div class="page-heading-actions">
         <button class="primary" id="open-workbook" type="button" hidden>Open Excel workbook</button>
+        <button id="import-workbook" type="button" hidden>Import shared workbook</button>
         <div class="updated">● <span id="updated">Loading Line Metrics</span><small>Pakistan Standard Time · UTC+05</small></div>
       </div>
     </div>
@@ -50,6 +51,19 @@
     </div>
     <div id="message" role="status" aria-live="polite" hidden></div>
     <div id="content"></div>
+    <dialog id="workbook-import-dialog">
+      <form id="workbook-import-form">
+        <h2>Import shared workbook</h2>
+        <p>Viewers will see this workbook’s figures after the import.</p>
+        <label>Excel workbook<input name="workbook" type="file" accept=".xlsx" required></label>
+        <label>Import key<input name="token" type="password" autocomplete="off" required></label>
+        <p id="workbook-import-status" role="status"></p>
+        <div class="workbook-import-actions">
+          <button id="cancel-workbook-import" type="button">Cancel</button>
+          <button class="primary" type="submit">Save workbook</button>
+        </div>
+      </form>
+    </dialog>
     <footer></footer>
   </main>
   </div>
