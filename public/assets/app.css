@@ -313,9 +313,20 @@ body.is-loading { overflow:hidden; }
 }
 
 #line-details { margin-top:16px; }
-.line-detail-middle,.line-detail-lower { display:grid; gap:12px; }
-.line-detail-middle { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
-.line-detail-lower { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.line-detail-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr);
+  grid-template-areas:"burn kanban remarks" "stock attainment remarks" "heatmap heatmap remarks";
+  gap:16px;
+  margin-bottom:16px;
+}
+.line-detail-grid > .panel { margin:0; }
+#line-burn-up-panel { grid-area:burn; }
+#line-kanban-panel { grid-area:kanban; }
+#line-stock-panel { grid-area:stock; }
+#line-attainment-panel { grid-area:attainment; }
+#line-heatmap-panel { grid-area:heatmap; }
+#line-remarks-panel { grid-area:remarks; }
 .line-detail-panel { min-width:0; }
 .line-detail-panel h2 { font-size:15px; margin:0 0 12px; }
 .line-chart-wrap { position:relative; height:210px; }
@@ -335,9 +346,15 @@ body.is-loading { overflow:hidden; }
 .fg-stock-bridge dd { margin:0; }
 .kpi-progress[data-attainment="amber"] { --progress-color:#bf8b25; }
 .kpi-progress[data-attainment="red"] { --progress-color:#d25066; }
-@media (max-width:1200px) {
-  .line-detail-lower { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (max-width:980px) {
+  .line-detail-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-areas:"burn kanban" "stock attainment" "heatmap heatmap" "remarks remarks";
+  }
 }
 @media (max-width:700px) {
-  .line-detail-middle,.line-detail-lower { grid-template-columns:minmax(0,1fr); }
+  .line-detail-grid {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"burn" "kanban" "stock" "attainment" "heatmap" "remarks";
+  }
 }

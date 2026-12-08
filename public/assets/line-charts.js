@@ -73,17 +73,15 @@ export function renderLineCharts(element,report,filters,summary) {
   if(!report.workbook.events)notes.push('Reopen the workbook to load extended-hours events into this browser.');
   const stockBridge=`<div class="fg-cover-gauge"><meter min="0" max="${Math.max(1,currentCover??0,safetyDays*2)}" value="${Math.max(0,currentCover??0)}" low="${safetyDays}" optimum="${Math.max(1,currentCover??0,safetyDays*2)}" aria-label="Finished goods days of cover"></meter><p>${stockLabel(currentCover)} · safety stock ${number(safetyDays)} days</p></div>
   <dl class="fg-stock-bridge">${[['Opening stock',summary.opening],['+ Production',summary.actual],['− Delivered',summary.delivered],['FG stock',summary.fg]].map(([label,value])=>`<div><dt>${label}</dt><dd>${number(value)}</dd></div>`).join('')}</dl>`;
-  element.innerHTML=`<div class="line-detail-middle">
-    ${panel('Line-off and production burn-up',canvas('line-burn-up'))}
-    ${panel(oneModel?'Shift A vs Shift B attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${oneModel&&!shiftData?noData('Shift quantities are unavailable.'):canvas('line-attainment')}`)}
+  element.innerHTML=`<div class="line-detail-grid">
+    ${panel('Line-off and production burn-up',canvas('line-burn-up'),'line-burn-up-panel')}
+    ${panel('Kanban vs Actual',canvas('line-kanban'),'line-kanban-panel')}
+    ${panel('FG Stock',oneModel?stockBridge:canvas('line-stock-cover'),'line-stock-panel')}
+    ${panel(oneModel?'Shift A vs Shift B attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${oneModel&&!shiftData?noData('Shift quantities are unavailable.'):canvas('line-attainment')}`,'line-attainment-panel')}
+    ${panel('Daily attainment heatmap',heatmap,'line-heatmap-panel')}
+    ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
   </div>
-  ${panel('Daily attainment heatmap',heatmap)}
-  <div class="line-detail-lower">
-    ${panel('Kanban vs Actual',canvas('line-kanban'))}
-    ${panel('FG cover vs safety stock',oneModel?stockBridge:canvas('line-stock-cover'))}
-    ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'))}
-    ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'))}
-  </div>`;
+  ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}`;
   if(!window.Chart)return [];
   Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
   Chart.defaults.font.family='Inter, system-ui, sans-serif';
