@@ -306,8 +306,38 @@ body.is-loading { overflow:hidden; }
   color:var(--green);
 }
 .kpi-progress::-webkit-progress-bar { background:var(--raised); border-radius:4px; }
-.kpi-progress::-webkit-progress-value { background:var(--green); border-radius:4px; }
-.kpi-progress::-moz-progress-bar { background:var(--green); border-radius:4px; }
+.kpi-progress::-webkit-progress-value { background:var(--progress-color,var(--green)); border-radius:4px; }
+.kpi-progress::-moz-progress-bar { background:var(--progress-color,var(--green)); border-radius:4px; }
 @media (min-width:761px) and (max-width:999px) {
   .kpis { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+
+#line-details { margin-top:16px; }
+.line-detail-middle,.line-detail-lower { display:grid; gap:12px; }
+.line-detail-middle { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+.line-detail-lower { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.line-detail-panel { min-width:0; }
+.line-detail-panel h2 { font-size:15px; margin:0 0 12px; }
+.line-chart-wrap { position:relative; height:210px; }
+.line-chart-key { display:flex; flex-wrap:wrap; gap:5px; }
+.line-chart-key span { padding:3px 5px; border-radius:3px; font-size:10px; }
+.line-table-wrap { overflow:auto; }
+.line-table-wrap table { width:100%; border-collapse:collapse; font-size:11px; }
+.line-table-wrap :is(th,td) { padding:5px 7px; border:1px solid var(--border); }
+.attainment-heatmap td { text-align:center; white-space:nowrap; }
+.attainment-heatmap th { text-align:left; white-space:nowrap; }
+.rating-green { background:#28604a; color:#fff; }
+.rating-amber { background:#895c1b; color:#fff; }
+.rating-red { background:#843848; color:#fff; }
+.rating-none { color:var(--muted); }
+.fg-cover-gauge meter { width:100%; }
+.fg-stock-bridge div { display:flex; justify-content:space-between; gap:8px; padding:5px 0; }
+.fg-stock-bridge dd { margin:0; }
+.kpi-progress[data-attainment="amber"] { --progress-color:#bf8b25; }
+.kpi-progress[data-attainment="red"] { --progress-color:#d25066; }
+@media (max-width:1200px) {
+  .line-detail-lower { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:700px) {
+  .line-detail-middle,.line-detail-lower { grid-template-columns:minmax(0,1fr); }
 }

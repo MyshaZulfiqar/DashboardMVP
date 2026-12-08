@@ -1,5 +1,6 @@
 import {ProductionRepository, ProductionService, WorkbookMetrics, STORAGE_KEY, plantDate} from './data.js';
 import {readLineWorkbook, readWorkbook} from './workbook.js';
+import {attainmentTone, renderLineCharts} from './line-charts.js';
 
 const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE',ac:'AC','ai-analytics':'AI Analytics'};
 function lineScreen(id,product,modelCodes) {
@@ -89,9 +90,9 @@ function renderFilters() {
 function kpi(label,value,detail='',tone='') {
   return `<article class="kpi"><p>${label}</p><div class="kpi-value ${tone}">${n(value)}<span>units</span></div>${detail}</article>`;
 }
-function kpiProgress(value,total,label) {
+function kpiProgress(value,total,label,rate=false) {
   const percent=total>0?value/total*100:0;
-  return `<progress class="kpi-progress" max="100" value="${Math.max(0,Math.min(100,percent))}" aria-label="${label}" aria-valuetext="${pct(percent)}"></progress><small>${pct(percent)} ${label}</small>`;
+  return `<progress class="kpi-progress" ${rate?`data-attainment="${attainmentTone(total>0?percent:null)}"`:''} max="100" value="${Math.max(0,Math.min(100,percent))}" aria-label="${label}" aria-valuetext="${pct(percent)}"></progress><small>${pct(percent)} ${label}</small>`;
 }
 function chartCard(title,id,caption='',donut=false) {
   return `<section class="panel chart-panel"><div class="panel-heading"><h2>${title}</h2><span>${caption}</span></div><div class="chart-wrap ${donut?'donut':''}"><canvas id="${id}" role="img" aria-label="${title}">Use the CSV export for tabular chart data.</canvas></div>${donut?`<div class="donut-legend" id="${id}-legend" role="group" aria-label="${title} legend"></div>`:''}</section>`;
@@ -108,13 +109,13 @@ function periodLabel() {
   if(filters.period==='week')return `${filters.month} · W${filters.week}`;
   return filters.month;
 }
-function metricCards(s,month) {
+function metricCards(s,month,lineFilters) {
   return `<div class="kpis">
     ${kpi('Line-off',s.line_off)}
     ${kpi('Monthly OEM Requirement',s.monthly_oem,`<small>${month}</small>`)}
-    ${kpi('Production',s.actual,kpiProgress(s.actual,s.line_off,'of Line-off'),'green')}
-    ${kpi('Delivered',s.delivered,kpiProgress(s.delivered,s.oem,'of requirement met'))}
-    ${kpi('FG Stock',s.fg,`<small>${decimal(s.days_cover)} days of cover</small>`)}
+    ${kpi('Production',s.actual,kpiProgress(s.actual,s.line_off,'of Line-off',Boolean(lineFilters)),'green')}
+    ${kpi('Delivered',s.delivered,kpiProgress(s.delivered,s.oem,'of requirement met',Boolean(lineFilters)))}
+    ${kpi('FG Stock',s.fg,`<small>${decimal(s.days_cover)} days of cover</small>${lineFilters?.model?`<small>Opening stock · ${n(s.opening)} units</small>`:''}`)}
     ${kpi('Backlog',s.backlog)}
   </div>`;
 }
@@ -148,12 +149,16 @@ function lineView(id,line) {
     <label>Product<select name="product"></select></label>
     <label>Model<select name="model"></select></label>
   </div>
-  ${metricCards(report.summary(filters),filters.month)}`;
+  <div id="line-kpis"></div>
+  <div id="line-details"></div>`;
   const lineForm=document.getElementById(`${id}-filters`);
   lineForm.append(...reportingFields.map(name=>filtersForm.elements[name].closest('label').cloneNode(true)));
   selectOptions(lineForm.querySelector('[name=product]'),catalog.products,filters.product,'All products');
   selectOptions(lineForm.querySelector('[name=model]'),report.modelOptions(filters).map(name=>({id:name,name})),filters.model,'All models');
   renderReportingFilters(lineForm,report,filters);
+  const summary=report.summary(filters);
+  document.getElementById('line-kpis').innerHTML=metricCards(summary,filters.month,filters);
+  charts.push(...renderLineCharts(document.getElementById('line-details'),report,filters,summary));
 }
 function drawCharts(summary) {
   if (!window.Chart) return;

@@ -100,8 +100,12 @@ export function readLineWorkbook(bytes, line, xlsx=globalThis.XLSX) {
 }
 
 function readLineTables(workbook,xlsx,catalog,matchesLine,line) {
-  const records=name=>xlsx.utils.sheet_to_json(workbook.Sheets[name]).filter(row=>matchesLine(row.Line));
+  const records=name=>workbook.Sheets[name]?xlsx.utils.sheet_to_json(workbook.Sheets[name]).filter(row=>matchesLine(row.Line)):[];
   const number=value=>Number.isFinite(Number(value))?Number(value):0;
+  function dateValue(raw) {
+    const parsed=typeof raw==='number'?xlsx.SSF.parse_date_code(raw,{date1904:workbook.Workbook?.WBProps?.date1904}):null;
+    return parsed?`${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}`:String(raw??'').trim();
+  }
   function modelId(row) {
     const productName=String(row.Product??'').trim(), name=String(row.Model??'').trim();
     if(!productName || !name)throw new Error(`A ${line} row is missing its Product or Model.`);
@@ -120,14 +124,13 @@ function readLineTables(workbook,xlsx,catalog,matchesLine,line) {
     return model.id;
   }
   const daily=records('Daily').map(row=>{
-    const raw=row.Date;
-    const parsed=typeof raw==='number'?xlsx.SSF.parse_date_code(raw,{date1904:workbook.Workbook?.WBProps?.date1904}):null;
-    const date=parsed?`${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}`:String(raw??'').trim();
+    const date=dateValue(row.Date);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error(`A ${line} daily row has an invalid date.`);
     const [year,month,day]=date.split('-').map(Number);
     const target=number(row.LineOff), delivered=number(row.Kanban);
     return {model_id:modelId(row),date,excel_week:Math.max(1,Math.floor((day-1+workbookWeekOffset(year,month))/7)+1),
-      target,line_off:target,kanban:delivered,delivered,actual:number(row.Actual),good:number(row.Good),rejected:number(row.Reject)};
+      target,line_off:target,kanban:delivered,delivered,actual:number(row.Actual),good:number(row.Good),rejected:number(row.Reject),
+      shift:String(row.Shift??'').trim(),remark:String(row.Remarks??row.Remark??'').trim()};
   });
   const plans=records('Plan').map(row=>{
     const month=String(row.Month??'').trim();
@@ -135,7 +138,12 @@ function readLineTables(workbook,xlsx,catalog,matchesLine,line) {
     return {model_id:modelId(row),month:`${month}-01`,opening_stock:number(row.OpeningStock),oem_requirement:number(row.MonthlyRequirement)};
   });
   if(!daily.length || !plans.length)throw new Error(`No ${line} records were found in the Daily and Plan sheets.`);
-  return {catalog,tables:{daily:daily.sort((a,b)=>a.date.localeCompare(b.date)),plans}};
+  const events=records(workbook.Sheets.Breakup?'Breakup':'ExtHours').map(row=>({
+    date:dateValue(row.Date),product:String(row.Product??'').trim(),model:String(row.Model??'').trim(),
+    cause:String(row.Cause??row.Issue??'Unspecified').trim(),issue:String(row.Issue??row.Cause??'').trim(),
+    jtms:number(row.JTMs),hours:number(row.TotalHours??row.Hours??number(row.JTMs)*number(row.HoursEach))
+  })).filter(event=>/^\d{4}-\d{2}-\d{2}$/.test(event.date));
+  return {catalog,tables:{daily:daily.sort((a,b)=>a.date.localeCompare(b.date)),plans,events}};
 }
 
 function readTables(workbook,catalog,xlsx,heOnly=false) {
