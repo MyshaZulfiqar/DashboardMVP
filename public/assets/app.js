@@ -24,6 +24,7 @@ const lineScreens={
   ec:lineScreen('EC',{Starter:['Corolla','Yaris'],Alternator:['Corolla','Yaris']})
 };
 const overview={filters:{period:'month',month:'',week:'1'}};
+const LINE_WORKBOOK_STORAGE_KEY='tsb-overview-workbook-v1';
 const reportScreen=id=>id==='overview'?overview:lineScreens[id];
 const content = document.getElementById('content');
 const filtersForm = document.getElementById('filters');
@@ -171,10 +172,10 @@ function lineView(id,line) {
   const report=new WorkbookMetrics({catalog,state:{...catalog,machines:[],alerts:[]}});
   if(workbook)report.workbook=workbook.tables;
   content.innerHTML=`<div class="line-workbook">
-    <input id="${id}-workbook-file" type="file" accept=".xlsx" hidden>
+    ${combined?'<input id="overview-workbook-file" type="file" accept=".xlsx" hidden>':''}
     <span role="status">${combined?(workbook.loaded.length===3?'HE, AC and EC loaded in this browser.':
       `${workbook.loaded.length?workbook.loaded.join(', ')+' loaded. ':''}Open the workbook to load all three lines.`):
-      workbook?'Workbook loaded in this browser.':`Open DATA_TSB (2).xlsx to load ${titles[id]} figures.`}</span>
+      workbook?'Workbook loaded in this browser.':`Open the workbook from Overview to load ${titles[id]} figures.`}</span>
   </div>
   <div class="filters" id="${id}-filters">
     ${combined?'':'<label>Product<select name="product"></select></label><label>Model<select name="model"></select></label>'}
@@ -316,7 +317,7 @@ function render() {
   else if(!filtersForm.isConnected)document.getElementById('storage-note').before(filtersForm);
   document.getElementById('storage-note').hidden=current!=='control-end';
   document.getElementById('workbook-source').hidden=current!=='line-metrics';
-  workbookButton.hidden=!line && (current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion));
+  workbookButton.hidden=current!=='overview' && (current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion));
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
@@ -356,22 +357,21 @@ content.addEventListener('change',async event=>{
   const line=reportScreen(page);
   if(line){
     const field=event.target;
-    if(field.id===`${page}-workbook-file`){
+    if(field.id==='overview-workbook-file'){
       const file=field.files[0];
       if(!file)return;
       field.disabled=true;
       try {
         const bytes=await file.arrayBuffer();
-        const ids=page==='overview'?Object.keys(lineScreens):[page];
-        const imports=ids.map(id=>[lineScreens[id],readLineWorkbook(bytes,titles[id])]);
+        const imports=Object.fromEntries(Object.keys(lineScreens).map(id=>[id,readLineWorkbook(bytes,titles[id])]));
         let saved=true;
-        for(const [destination,workbook] of imports){
-          try { localStorage.setItem(destination.storageKey,JSON.stringify(workbook)); }
-          catch { saved=false; }
-          setLineWorkbook(destination,workbook);
+        try { localStorage.setItem(LINE_WORKBOOK_STORAGE_KEY,JSON.stringify(imports)); }
+        catch { saved=false; }
+        for(const [id,workbook] of Object.entries(imports)){
+          setLineWorkbook(lineScreens[id],workbook);
         }
-        if(page==='overview')overview.filters.month='';
-        if(screen()===page){
+        overview.filters.month='';
+        if(reportScreen(screen())){
           render();
           if(saved)document.getElementById('message').hidden=true;
           else message(`${titles[page]} figures loaded, but browser storage is unavailable. Upload again after reloading.`,true);
@@ -507,8 +507,8 @@ async function readWorkbookFile(action) {
 
 workbookButton.addEventListener('click',()=>{
   const page=screen();
-  if(reportScreen(page)){
-    document.getElementById(`${page}-workbook-file`).click();
+  if(page==='overview'){
+    document.getElementById('overview-workbook-file').click();
     return;
   }
   if(!window.showOpenFilePicker){
@@ -536,9 +536,12 @@ workbookInput.addEventListener('change',()=>{
 async function init(){
   showLoadingScreen();
   try{const theme=localStorage.getItem('tsb-theme');if(['dark','light'].includes(theme))document.documentElement.dataset.theme=theme;}catch{}
-  for(const line of Object.values(lineScreens)){
+  let sharedImport;
+  try { sharedImport=JSON.parse(localStorage.getItem(LINE_WORKBOOK_STORAGE_KEY)); }
+  catch {/* Older per-line imports can still be loaded. */}
+  for(const [id,line] of Object.entries(lineScreens)){
     try{
-      const stored=JSON.parse(localStorage.getItem(line.storageKey));
+      const stored=sharedImport?.[id]??JSON.parse(localStorage.getItem(line.storageKey));
       if(Array.isArray(stored?.tables?.daily)&&stored.tables.plans?.length&&Array.isArray(stored.catalog?.model_codes)){
         setLineWorkbook(line,stored);
       }
