@@ -146,9 +146,8 @@ function heView() {
     views.push({id:`${month}:quarter`,name});
   }
   content.innerHTML=`<div class="he-workbook">
-    <label for="he-workbook-file">Upload Excel workbook</label>
-    <input id="he-workbook-file" type="file" accept=".xlsx">
-    <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Upload DATA_TSB.xlsx to load HE figures.'}</span>
+    <input id="he-workbook-file" type="file" accept=".xlsx" hidden>
+    <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Open DATA_TSB.xlsx to load HE figures.'}</span>
   </div>
   <div class="filters" id="he-filters">
     <label>Product<select name="product"></select></label>
@@ -290,7 +289,7 @@ function render() {
   else if(!filtersForm.isConnected)document.getElementById('storage-note').before(filtersForm);
   document.getElementById('storage-note').hidden=current!=='control-end';
   document.getElementById('workbook-source').hidden=current!=='line-metrics';
-  workbookButton.hidden=current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion);
+  workbookButton.hidden=current!=='he' && (current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion));
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
@@ -452,7 +451,6 @@ async function refreshSharedWorkbook() {
     if(localWorkbook || readingWorkbook)return;
     metrics.workbook=tables;
     sharedWorkbookVersion=response.headers.get('ETag');
-    workbookButton.hidden=true;
     sharedWorkbookUpdated=`Shared workbook · Updated ${dateTime(new Date().toISOString())}`;
     workbookStatus.textContent=sharedWorkbookUpdated;
     if(screen()==='line-metrics')render();
@@ -478,6 +476,10 @@ async function readWorkbookFile(action) {
 }
 
 workbookButton.addEventListener('click',()=>{
+  if(screen()==='he'){
+    document.getElementById('he-workbook-file').click();
+    return;
+  }
   if(!window.showOpenFilePicker){
     workbookInput.click();
     return;
