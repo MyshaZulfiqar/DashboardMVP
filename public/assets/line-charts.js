@@ -15,7 +15,7 @@ function panel(title,body,id='') {
 }
 const canvas=id=>`<div class="line-chart-wrap"><canvas id="${id}" role="img" aria-label="${id.replaceAll('-',' ')}"></canvas></div>`;
 
-export function renderLineCharts(element,report,filters,summary) {
+export function renderLineCharts(element,report,filters,summary,combined=false) {
   const rows=report.rows(filters);
   if(!rows.length){
     element.innerHTML=panel('Performance breakdown',noData('No workbook figures for this selection.'));
@@ -32,14 +32,19 @@ export function renderLineCharts(element,report,filters,summary) {
     rows:rows.filter(row=>row.model_id===model.id),
     summary:report.summary({...filters,product:String(model.product_id),model:model.model_code})
   }));
+  const comparisonGroups=combined?report.data.lines.map(line=>{
+    const lineFilters={...filters,line:String(line.id)};
+    const ids=new Set(report.models(lineFilters).map(model=>model.id));
+    return {label:line.name,rows:rows.filter(row=>ids.has(row.model_id)),summary:report.summary(lineFilters)};
+  }):modelGroups;
   const sortAttainment=(a,b)=>(attainment(a.rows)??Infinity)-(attainment(b.rows)??Infinity);
   const productGroups=products.map(product=>({
     product,label:product.name,rows:rows.filter(row=>models.some(model=>model.id===row.model_id&&model.product_id===product.id))
   })).sort(sortAttainment);
-  const rank=oneModel?daily.map((rows,index)=>({label:dateLabel(dates[index]),rows})).sort(sortAttainment):filters.product?[...modelGroups].sort(sortAttainment):
+  const rank=combined?[...comparisonGroups].sort(sortAttainment):oneModel?daily.map((rows,index)=>({label:dateLabel(dates[index]),rows})).sort(sortAttainment):filters.product?[...modelGroups].sort(sortAttainment):
     productGroups.flatMap(group=>[group,...modelGroups.filter(model=>model.model.product_id===group.product.id)
       .sort(sortAttainment).map(model=>({...model,label:`↳ ${model.label}`}))]);
-  const heatmap=`<div class="line-table-wrap"><table class="attainment-heatmap"><thead><tr><th scope="col">Model</th>${dates.map(date=>`<th scope="col" title="${date}">${dateLabel(date)}</th>`).join('')}</tr></thead><tbody>${modelGroups.map(group=>`<tr><th scope="row">${escape(group.label)}</th>${dates.map(date=>{
+  const heatmap=`<div class="line-table-wrap"><table class="attainment-heatmap"><thead><tr><th scope="col">${combined?'Line':'Model'}</th>${dates.map(date=>`<th scope="col" title="${date}">${dateLabel(date)}</th>`).join('')}</tr></thead><tbody>${comparisonGroups.map(group=>`<tr><th scope="row">${escape(group.label)}</th>${dates.map(date=>{
     const score=attainment(group.rows.filter(row=>row.date===date));
     const label=score===null?'No target':`${number(score)}%`;
     return `<td class="rating-${attainmentTone(score)}" title="${escape(group.label)} · ${date} · ${label}">${score===null?'—':label}</td>`;
@@ -73,7 +78,7 @@ export function renderLineCharts(element,report,filters,summary) {
     ${panel('Line-off and production burn-up',canvas('line-burn-up'),'line-burn-up-panel')}
     ${panel('Kanban vs Actual',canvas('line-kanban'),'line-kanban-panel')}
     ${panel('FG Stock',oneModel?stockBridge:canvas('line-stock-cover'),'line-stock-panel')}
-    ${panel(oneModel?'Daily attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${canvas('line-attainment')}`,'line-attainment-panel')}
+    ${panel(combined?'Attainment by line':oneModel?'Daily attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${canvas('line-attainment')}`,'line-attainment-panel')}
     ${panel('Daily attainment heatmap',heatmap,'line-heatmap-panel')}
     ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
   </div>
@@ -110,13 +115,13 @@ export function renderLineCharts(element,report,filters,summary) {
   }});
   const scores=rank.map(group=>attainment(group.rows));
   create('line-attainment','bar',rank.map(group=>group.label),[{label:'Attainment %',data:scores,backgroundColor:scores.map(value=>colors[attainmentTone(value)])}],{indexAxis:'y',scales:{x:{beginAtZero:true,suggestedMax:100}}});
-  const compare=oneModel?daily:modelGroups.map(group=>group.rows);
+  const compare=oneModel?daily:comparisonGroups.map(group=>group.rows);
   const kanban=[{label:'Kanban',data:compare.map(group=>total(group,'kanban')),backgroundColor:blue},{label:'Actual',data:compare.map(group=>total(group,'actual')),backgroundColor:purple}];
   if(oneModel)kanban.unshift({label:'Line-off',data:compare.map(group=>total(group,'line_off')),backgroundColor:colors.none});
-  create('line-kanban','bar',oneModel?dates.map(dateLabel):modelGroups.map(group=>group.label),kanban);
-  create('line-stock-cover','bar',modelGroups.map(group=>group.label),[
-    {label:'FG cover (days)',data:modelGroups.map(group=>cover(group.summary)),backgroundColor:purple},
-    {label:'20% safety stock (days)',data:modelGroups.map(()=>safetyDays),backgroundColor:colors.amber}
+  create('line-kanban','bar',oneModel?dates.map(dateLabel):comparisonGroups.map(group=>group.label),kanban);
+  create('line-stock-cover','bar',comparisonGroups.map(group=>group.label),[
+    {label:'FG cover (days)',data:comparisonGroups.map(group=>cover(group.summary)),backgroundColor:purple},
+    {label:'20% safety stock (days)',data:comparisonGroups.map(group=>group.summary.line_off>0?safetyDays:null),backgroundColor:colors.amber}
   ]);
   let hoursAccumulated=0;
   const hoursTotal=pareto.reduce((sum,[,hours])=>sum+hours,0);

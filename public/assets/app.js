@@ -2,7 +2,7 @@ import {ProductionRepository, ProductionService, WorkbookMetrics, STORAGE_KEY, p
 import {readLineWorkbook, readWorkbook} from './workbook.js';
 import {attainmentTone, renderLineCharts} from './line-charts.js';
 
-const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE',ac:'AC',ec:'EC','ai-analytics':'AI Analytics'};
+const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',overview:'Overview',he:'HE',ac:'AC',ec:'EC','ai-analytics':'AI Analytics'};
 function lineScreen(id,modelsByProduct) {
   const products=Object.keys(modelsByProduct).map((name,index)=>({id:index+1,line_id:1,name}));
   const models=products.flatMap(product=>modelsByProduct[product.name].map(code=>
@@ -23,6 +23,8 @@ const lineScreens={
   ac:lineScreen('AC',{'Hose, Tube & HVAC':['Corolla','Yaris','IMV','Cross']}),
   ec:lineScreen('EC',{Starter:['Corolla','Yaris'],Alternator:['Corolla','Yaris']})
 };
+const overview={filters:{period:'month',month:'',week:'1'}};
+const reportScreen=id=>id==='overview'?overview:lineScreens[id];
 const content = document.getElementById('content');
 const filtersForm = document.getElementById('filters');
 const workbookButton = document.getElementById('open-workbook');
@@ -129,39 +131,66 @@ function metricsView(s) {
   <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Line-off & Production Trend','production-trend','Green ahead · Red behind')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
 }
-function setLineWorkbook(line,workbook) {
-  line.workbook=workbook;
-  if(!workbook)return;
+function latestWorkbookMonth(workbook) {
   const populated=workbook.tables.daily.filter(row=>row.line_off || row.actual || row.delivered || row.extended_hours || row.downtime_minutes).map(row=>row.date.slice(0,7));
   const openingMonths=workbook.tables.plans.filter(plan=>plan.opening_stock).map(plan=>plan.month.slice(0,7));
   const allMonths=workbook.tables.plans.map(plan=>plan.month.slice(0,7));
   const plannedMonths=new Set(allMonths);
-  const latest=[...populated,...openingMonths].filter(month=>plannedMonths.has(month)).sort().at(-1)??allMonths.sort().at(-1);
-  line.filters={product:'',model:'',period:'month',month:latest,week:'1'};
+  return [...populated,...openingMonths].filter(month=>plannedMonths.has(month)).sort().at(-1)??allMonths.sort().at(-1);
+}
+function setLineWorkbook(line,workbook) {
+  line.workbook=workbook;
+  line.filters={product:'',model:'',period:'month',month:latestWorkbookMonth(workbook),week:'1'};
+}
+function overviewWorkbook() {
+  const catalog={lines:[],products:[],models:[],model_codes:[]};
+  const tables={daily:[],plans:[],events:[]};
+  const loaded=[];
+  for(const [id,line] of Object.entries(lineScreens)){
+    catalog.lines.push({id,name:titles[id]});
+    if(!line.workbook)continue;
+    loaded.push(titles[id]);
+    const source=line.workbook;
+    const namespaced=value=>`${id}:${value}`;
+    catalog.products.push(...source.catalog.products.map(product=>({...product,id:namespaced(product.id),line_id:id})));
+    catalog.models.push(...source.catalog.models.map(model=>({...model,id:namespaced(model.id),product_id:namespaced(model.product_id)})));
+    for(const key of ['daily','plans']){
+      tables[key].push(...source.tables[key].map(row=>({...row,model_id:namespaced(row.model_id)})));
+    }
+    tables.events.push(...source.tables.events??[]);
+  }
+  tables.daily.sort((a,b)=>a.date.localeCompare(b.date));
+  return {catalog,tables,loaded};
 }
 function lineView(id,line) {
-  const {workbook,filters}=line;
+  const combined=id==='overview';
+  const {filters}=line;
+  const workbook=combined?overviewWorkbook():line.workbook;
+  if(combined && !filters.month)filters.month=latestWorkbookMonth(workbook)??'2026-10';
   const catalog=workbook?.catalog??line.catalog;
   const report=new WorkbookMetrics({catalog,state:{...catalog,machines:[],alerts:[]}});
   if(workbook)report.workbook=workbook.tables;
   content.innerHTML=`<div class="line-workbook">
     <input id="${id}-workbook-file" type="file" accept=".xlsx" hidden>
-    <span role="status">${workbook?'Workbook loaded in this browser.':`Open DATA_TSB (2).xlsx to load ${titles[id]} figures.`}</span>
+    <span role="status">${combined?(workbook.loaded.length===3?'HE, AC and EC loaded in this browser.':
+      `${workbook.loaded.length?workbook.loaded.join(', ')+' loaded. ':''}Open the workbook to load all three lines.`):
+      workbook?'Workbook loaded in this browser.':`Open DATA_TSB (2).xlsx to load ${titles[id]} figures.`}</span>
   </div>
   <div class="filters" id="${id}-filters">
-    <label>Product<select name="product"></select></label>
-    <label>Model<select name="model"></select></label>
+    ${combined?'':'<label>Product<select name="product"></select></label><label>Model<select name="model"></select></label>'}
   </div>
   <div id="line-kpis"></div>
   <div id="line-details"></div>`;
   const lineForm=document.getElementById(`${id}-filters`);
   lineForm.append(...reportingFields.map(name=>filtersForm.elements[name].closest('label').cloneNode(true)));
-  selectOptions(lineForm.querySelector('[name=product]'),catalog.products,filters.product,'All products');
-  selectOptions(lineForm.querySelector('[name=model]'),report.modelOptions(filters).map(name=>({id:name,name})),filters.model,'All models');
+  if(!combined){
+    selectOptions(lineForm.querySelector('[name=product]'),catalog.products,filters.product,'All products');
+    selectOptions(lineForm.querySelector('[name=model]'),report.modelOptions(filters).map(name=>({id:name,name})),filters.model,'All models');
+  }
   renderReportingFilters(lineForm,report,filters);
   const summary=report.summary(filters);
   document.getElementById('line-kpis').innerHTML=metricCards(summary,filters.month,filters);
-  charts.push(...renderLineCharts(document.getElementById('line-details'),report,filters,summary));
+  charts.push(...renderLineCharts(document.getElementById('line-details'),report,filters,summary,combined));
 }
 function drawCharts(summary) {
   if (!window.Chart) return;
@@ -275,7 +304,7 @@ function controlView() {
 function render() {
   while(charts.length) charts.pop().destroy();
   const current=screen();
-  const line=lineScreens[current];
+  const line=reportScreen(current);
   if(current!=='shop-floor' && !line)renderFilters();
   document.body.dataset.screen=current;
   const isFloor=current==='shop-floor';
@@ -324,7 +353,7 @@ document.getElementById('theme').addEventListener('click',()=>{
 });
 content.addEventListener('change',async event=>{
   const page=screen();
-  const line=lineScreens[page];
+  const line=reportScreen(page);
   if(line){
     const field=event.target;
     if(field.id===`${page}-workbook-file`){
@@ -332,11 +361,16 @@ content.addEventListener('change',async event=>{
       if(!file)return;
       field.disabled=true;
       try {
-        const workbook=readLineWorkbook(await file.arrayBuffer(),titles[page]);
+        const bytes=await file.arrayBuffer();
+        const ids=page==='overview'?Object.keys(lineScreens):[page];
+        const imports=ids.map(id=>[lineScreens[id],readLineWorkbook(bytes,titles[id])]);
         let saved=true;
-        try { localStorage.setItem(line.storageKey,JSON.stringify(workbook)); }
-        catch { saved=false; }
-        setLineWorkbook(line,workbook);
+        for(const [destination,workbook] of imports){
+          try { localStorage.setItem(destination.storageKey,JSON.stringify(workbook)); }
+          catch { saved=false; }
+          setLineWorkbook(destination,workbook);
+        }
+        if(page==='overview')overview.filters.month='';
         if(screen()===page){
           render();
           if(saved)document.getElementById('message').hidden=true;
@@ -473,7 +507,7 @@ async function readWorkbookFile(action) {
 
 workbookButton.addEventListener('click',()=>{
   const page=screen();
-  if(lineScreens[page]){
+  if(reportScreen(page)){
     document.getElementById(`${page}-workbook-file`).click();
     return;
   }
