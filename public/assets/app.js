@@ -98,7 +98,7 @@ function metricsView(s) {
   </div>
   <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
-  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Downtime','downtime-chart',`${hours(s.downtime_hours)} hours`)}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
+  <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Line-off & Production Trend','production-trend','Green ahead · Red behind')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
 }
 function drawCharts(summary) {
@@ -108,7 +108,32 @@ function drawCharts(summary) {
   Chart.defaults.font.family='Inter, system-ui, sans-serif';Chart.defaults.font.size=10;
   function make(id,type,datasets,names=labels) {
     const donut=type==='doughnut';
-    const chart=new Chart(document.getElementById(id),{type,data:{labels:names,datasets},options:{responsive:true,maintainAspectRatio:false,cutout:donut?'73%':undefined,plugins:{legend:{display:!donut,position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label||ctx.label}: ${id==='downtime-chart'?hours(ctx.parsed.y)+' hours':n(ctx.parsed.y??ctx.parsed)+' units'}`}}},scales:donut?{}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:id==='downtime-chart'?'Hours':'Units'}}}}});
+    const trend=type==='line';
+    const chart=new Chart(document.getElementById(id),{
+      type,
+      data:{labels:names,datasets},
+      options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        cutout:donut?'73%':undefined,
+        interaction:trend?{mode:'index',intersect:false}:undefined,
+        plugins:{
+          legend:{display:!donut,position:'bottom',labels:{boxWidth:8,boxHeight:8,padding:6}},
+          tooltip:{callbacks:{
+            label:ctx=>`${ctx.dataset.label||ctx.label}: ${n(ctx.parsed.y??ctx.parsed)} units`,
+            afterBody:trend?([point])=>{
+              const difference=s.actual[point.dataIndex]-s.target[point.dataIndex];
+              if(difference===0)return 'Production matches Line-off';
+              return `${n(Math.abs(difference))} units ${difference>0?'ahead of':'behind'} Line-off`;
+            }:undefined
+          }}
+        },
+        scales:donut?{}:{
+          x:{grid:{display:false}},
+          y:{beginAtZero:true,ticks:{maxTicksLimit:5},grid:{color:'#8792a51a'},title:{display:true,text:'Units'}}
+        }
+      }
+    });
     charts.push(chart);
     if(!donut)return;
     const legend=document.getElementById(`${id}-legend`);
@@ -127,7 +152,11 @@ function drawCharts(summary) {
     });
   }
   make('target-chart','bar',[{label:'Line-off',data:s.target,backgroundColor:palette[0],borderRadius:4},{label:'Actual production',data:s.actual,backgroundColor:palette[1],borderRadius:4}]);
-  make('downtime-chart','bar',[{label:'Downtime',data:s.downtime_minutes,backgroundColor:palette[0]}]);
+  make('production-trend','line',[
+    {label:'Line-off',data:s.target,borderColor:palette[0],backgroundColor:palette[0],borderDash:[5,4],pointRadius:2},
+    {label:'Actual production',data:s.actual,borderColor:palette[1],backgroundColor:palette[1],pointRadius:3,
+      fill:{target:0,above:'rgba(49,170,116,.28)',below:'rgba(231,86,106,.28)'}}
+  ]);
   const periodOem=Math.max(0,summary.oem);
   const backlog=Math.min(periodOem,Math.max(0,summary.backlog));
   make('backlog-chart','doughnut',[{data:[backlog,periodOem-backlog],backgroundColor:[remainderColor,palette[2]],borderWidth:0}],['Backlog','OEM fulfilled']);
