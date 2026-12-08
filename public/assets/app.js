@@ -3,7 +3,7 @@ import {readHeWorkbook, readWorkbook} from './workbook.js';
 
 const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE','ai-analytics':'AI Analytics'};
 const HE_STORAGE_KEY = 'tsb-he-workbook-v1';
-const heModels = ['178B','046D','481D','164D','Y4J','YLA','H100','AM/Others'];
+const heModels = ['Corolla','Yaris','IMV','Cross','Alto','Cultus','HR Porter','AM/Others'];
 const defaultHeCatalog = {
   lines:[{id:2,name:'HE PROD'}],products:[{id:1,line_id:2,name:'CSM'}],
   models:heModels.map((code,index)=>({id:index+1,product_id:1,name:code,model_code:code})),
@@ -124,14 +124,18 @@ function setHeWorkbook(workbook) {
   const populated=workbook.tables.daily.filter(row=>row.line_off || row.actual || row.delivered || row.extended_hours || row.downtime_minutes).map(row=>row.date.slice(0,7));
   const openingMonths=workbook.tables.plans.filter(plan=>plan.opening_stock).map(plan=>plan.month.slice(0,7));
   const allMonths=workbook.tables.plans.map(plan=>plan.month.slice(0,7));
-  const latest=[...populated,...openingMonths].sort().at(-1)??allMonths.sort().at(-1);
+  const plannedMonths=new Set(allMonths);
+  const latest=[...populated,...openingMonths].filter(month=>plannedMonths.has(month)).sort().at(-1)??allMonths.sort().at(-1);
   heFilters={product:'',model:'',period:'month',month:latest,week:'1'};
 }
 function heView() {
   const catalog=heWorkbook?.catalog??defaultHeCatalog;
   const report=new WorkbookMetrics({catalog,state:{...catalog,machines:[],alerts:[]}});
   if(heWorkbook)report.workbook=heWorkbook.tables;
-  const months=[...new Set(report.workbook.plans.map(plan=>plan.month.slice(0,7)))].sort().reverse();
+  const months=[...new Set([
+    ...report.workbook.plans.map(plan=>plan.month.slice(0,7)),
+    ...report.workbook.daily.map(row=>row.date.slice(0,7))
+  ])].sort().reverse();
   if(!months.length)months.push(heFilters.month);
   const views=months.flatMap(month=>{
     const name=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`));
@@ -147,7 +151,7 @@ function heView() {
   }
   content.innerHTML=`<div class="he-workbook">
     <input id="he-workbook-file" type="file" accept=".xlsx" hidden>
-    <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Open DATA_TSB.xlsx to load HE figures.'}</span>
+    <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Open DATA_TSB (2).xlsx to load HE figures.'}</span>
   </div>
   <div class="filters" id="he-filters">
     <label>Product<select name="product"></select></label>

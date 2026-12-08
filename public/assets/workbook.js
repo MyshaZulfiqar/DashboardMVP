@@ -63,7 +63,8 @@ export function readWorkbook(bytes, catalog, xlsx=globalThis.XLSX) {
 }
 
 export function readHeWorkbook(bytes, xlsx=globalThis.XLSX) {
-  const workbook=xlsx.read(bytes,{type:'array',cellNF:true});
+  const workbook=xlsx.read(bytes,{type:'array'});
+  if(workbook.Sheets.Daily && workbook.Sheets.Plan)return readHeTables(workbook,xlsx);
   const name=workbook.SheetNames.find(name=>['he','heprod'].includes(normalize(name)));
   if(!name)throw new Error('Choose a workbook with an HE PROD sheet.');
   const sheet=workbook.Sheets[name];
@@ -88,8 +89,49 @@ export function readHeWorkbook(bytes, xlsx=globalThis.XLSX) {
     catalog.models.push({id:catalog.models.length+1,product_id:product.id,name:model,model_code:code});
     if(!catalog.model_codes.includes(code))catalog.model_codes.push(code);
   }
-  const tables=readTables({SheetNames:[name],Sheets:{[name]:sheet}},catalog,xlsx,true);
+  const formatted=xlsx.read(bytes,{type:'array',cellNF:true,sheets:[name]});
+  const tables=readTables({SheetNames:[name],Sheets:formatted.Sheets},catalog,xlsx,true);
   return {catalog,tables};
+}
+
+function readHeTables(workbook,xlsx) {
+  const catalog={lines:[{id:2,name:'HE PROD'}],products:[],models:[],model_codes:[]};
+  const records=name=>xlsx.utils.sheet_to_json(workbook.Sheets[name]).filter(row=>['he','heprod'].includes(normalize(row.Line)));
+  const number=value=>Number.isFinite(Number(value))?Number(value):0;
+  function modelId(row) {
+    const productName=String(row.Product??'').trim(), name=String(row.Model??'').trim();
+    if(!productName || !name)throw new Error('An HE row is missing its Product or Model.');
+    let product=catalog.products.find(item=>normalize(item.name)===normalize(productName));
+    if(!product){
+      product={id:catalog.products.length+1,line_id:2,name:productName};
+      catalog.products.push(product);
+    }
+    let model=catalog.models.find(item=>item.product_id===product.id && normalize(item.name)===normalize(name));
+    if(!model){
+      const code=catalog.model_codes.find(code=>normalize(code)===normalize(name))??name;
+      model={id:catalog.models.length+1,product_id:product.id,name,model_code:code};
+      catalog.models.push(model);
+      if(!catalog.model_codes.includes(code))catalog.model_codes.push(code);
+    }
+    return model.id;
+  }
+  const daily=records('Daily').map(row=>{
+    const raw=row.Date;
+    const parsed=typeof raw==='number'?xlsx.SSF.parse_date_code(raw,{date1904:workbook.Workbook?.WBProps?.date1904}):null;
+    const date=parsed?`${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}`:String(raw??'').trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('An HE daily row has an invalid date.');
+    const [year,month,day]=date.split('-').map(Number);
+    const target=number(row.LineOff), delivered=number(row.Kanban);
+    return {model_id:modelId(row),date,excel_week:Math.max(1,Math.floor((day-1+workbookWeekOffset(year,month))/7)+1),
+      target,line_off:target,kanban:delivered,delivered,actual:number(row.Actual),good:number(row.Good),rejected:number(row.Reject)};
+  });
+  const plans=records('Plan').map(row=>{
+    const month=String(row.Month??'').trim();
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new Error('An HE plan row has an invalid month.');
+    return {model_id:modelId(row),month:`${month}-01`,opening_stock:number(row.OpeningStock),oem_requirement:number(row.MonthlyRequirement)};
+  });
+  if(!daily.length || !plans.length)throw new Error('No HE records were found in the Daily and Plan sheets.');
+  return {catalog,tables:{daily:daily.sort((a,b)=>a.date.localeCompare(b.date)),plans}};
 }
 
 function readTables(workbook,catalog,xlsx,heOnly=false) {

@@ -305,19 +305,24 @@ export class WorkbookMetrics extends ProductionService {
     const rows=this.rows(filters);
     const monthRows=this.monthRows(filters);
     const ids=new Set(this.models(filters).map(model=>model.id));
-    const monthlyOpening=sum(this.workbook.plans.filter(plan=>ids.has(plan.model_id)&&plan.month.startsWith(filters.month)),'opening_stock');
+    const plans=this.workbook.plans.filter(plan=>ids.has(plan.model_id));
+    const monthlyPlans=plans.filter(plan=>plan.month.startsWith(filters.month));
+    const monthlyOpening=sum(monthlyPlans,'opening_stock');
+    const monthlyOem=knownSum(monthlyPlans,'oem_requirement')??sum(monthRows,'line_off');
+    const oem=filters.period==='month'?monthlyOem:filters.period==='quarter'?
+      knownSum(plans.filter(plan=>this.dateInScope(filters,plan.month)),'oem_requirement')??summary.line_off:summary.line_off;
     let opening=summary.opening;
     if (filters.period==='quarter') {
       const [year,month]=filters.month.split('-').map(Number);
       const firstMonth=`${year}-${String(Math.floor((month-1)/3)*3+1).padStart(2,'0')}`;
-      opening=sum(this.workbook.plans.filter(plan=>ids.has(plan.model_id)&&plan.month.startsWith(firstMonth)),'opening_stock');
+      opening=sum(plans.filter(plan=>plan.month.startsWith(firstMonth)),'opening_stock');
     } else if (!rows.length) {
       opening=monthlyOpening;
     }
     return {...summary,opening,
-      oem:summary.line_off,monthly_oem:sum(monthRows,'line_off'),
+      oem,monthly_oem:monthlyOem,
       fg:opening+summary.actual-summary.delivered,
-      backlog:summary.line_off-summary.delivered,
+      backlog:oem-summary.delivered,
       coverage:percent(summary.actual+opening,summary.line_off),
       days_cover:summary.line_off?(summary.actual+monthlyOpening)/summary.line_off:0,
       extended_hours:sum(rows,'extended_hours'),
