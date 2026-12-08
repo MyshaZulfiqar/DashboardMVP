@@ -12,7 +12,7 @@ const remainderColor = '#e96535';
 const charts = [];
 const n = value => value===null||value===undefined ? 'TBD' : Number(value).toLocaleString('en-GB',{maximumFractionDigits:0});
 const pct = value => value===null||value===undefined ? 'TBD' : `${Number(value).toFixed(1)}%`;
-const hours = value => Number(value).toLocaleString('en-GB',{maximumFractionDigits:2});
+const decimal = value => Number(value).toLocaleString('en-GB',{maximumFractionDigits:2});
 const esc = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime = value => value ? new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',dateStyle:'medium',timeStyle:'medium'}).format(new Date(value)) : 'Not recorded';
 let service;
@@ -70,8 +70,12 @@ function renderFilters() {
   }
 
 }
-function kpi(label,value,unit,details,tone='') {
-  return `<article class="kpi"><p>${label}</p><div class="kpi-value ${tone}">${value}<span>${unit}</span></div>${details.map(detail=>`<small>${detail}</small>`).join('')}</article>`;
+function kpi(label,value,detail='',tone='') {
+  return `<article class="kpi"><p>${label}</p><div class="kpi-value ${tone}">${n(value)}<span>units</span></div>${detail}</article>`;
+}
+function kpiProgress(value,total,label) {
+  const percent=total>0?value/total*100:0;
+  return `<progress class="kpi-progress" max="100" value="${Math.max(0,Math.min(100,percent))}" aria-label="${label}" aria-valuetext="${pct(percent)}"></progress><small>${pct(percent)} ${label}</small>`;
 }
 function chartCard(title,id,caption='',donut=false) {
   return `<section class="panel chart-panel"><div class="panel-heading"><h2>${title}</h2><span>${caption}</span></div><div class="chart-wrap ${donut?'donut':''}"><canvas id="${id}" role="img" aria-label="${title}">Use the CSV export for tabular chart data.</canvas></div>${donut?`<div class="donut-legend" id="${id}-legend" role="group" aria-label="${title} legend"></div>`:''}</section>`;
@@ -89,16 +93,15 @@ function periodLabel() {
   return filters.month;
 }
 function metricsView(s) {
-  const monthlyOem = s.monthly_oem === null ? 'TBD' : `${n(s.monthly_oem)} units`;
-  const oemLabel = filters.period === 'quarter' ? `OEM requirement (${filters.month})` : 'Monthly OEM requirement';
   content.innerHTML=`<div class="kpis">
-    ${kpi('Line-off',n(s.line_off),'units',[`${oemLabel} · ${monthlyOem}`])}
-    ${kpi('Production',n(s.actual),'units',[],'green')}
-    ${kpi('Delivered',n(s.delivered),'units',[`${n(s.backlog)} units backlog`])}
-    ${kpi('Extended Hours',hours(s.extended_hours),'hours',[])}
-    ${kpi('Overall Efficiency',pct(s.overall_efficiency),'',[])}
+    ${kpi('Line-off',s.line_off)}
+    ${kpi('Monthly OEM Requirement',s.monthly_oem,`<small>${filters.month}</small>`)}
+    ${kpi('Production',s.actual,kpiProgress(s.actual,s.line_off,'of Line-off'),'green')}
+    ${kpi('Delivered',s.delivered,kpiProgress(s.delivered,s.oem,'of requirement met'))}
+    ${kpi('FG Stock',s.fg,`<small>${decimal(s.days_cover)} days of cover</small>`)}
+    ${kpi('Backlog',s.backlog)}
   </div>
-  <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>FG Stock <b>${n(s.fg)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
+  <div class="summary-strip"><span>Opening stock <b>${n(s.opening)} units</b></span><span>Stock coverage <b>${pct(s.coverage)}</b></span></div>
   ${window.Chart?'':'<p class="chart-note" role="status">Chart library unavailable. KPI data and CSV exports remain available.</p>'}
   <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Line-off & Production Trend','production-trend','Green ahead · Red behind')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
