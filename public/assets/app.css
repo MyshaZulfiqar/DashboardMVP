@@ -315,7 +315,7 @@ body.is-loading { overflow:hidden; }
 .line-detail-grid {
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr);
-  grid-template-areas:"burn kanban remarks" "stock attainment remarks" "heatmap heatmap remarks";
+  grid-template-areas:"burn kanban remarks" "stock attainment remarks" "heatmap heatmap hours";
   gap:8px;
   margin-bottom:8px;
 }
@@ -326,6 +326,18 @@ body.is-loading { overflow:hidden; }
 #line-attainment-panel { grid-area:attainment; }
 #line-heatmap-panel { grid-area:heatmap; }
 #line-remarks-panel { grid-area:remarks; }
+#line-hours-panel { grid-area:hours; }
+@media (min-width:981px) {
+  .line-detail-grid { grid-template-rows:212px 212px auto; }
+  .line-detail-grid > :is(#line-burn-up-panel,#line-kanban-panel,#line-stock-panel,#line-attainment-panel) {
+    display:flex;
+    flex-direction:column;
+  }
+  .line-detail-grid > :is(#line-burn-up-panel,#line-kanban-panel,#line-stock-panel,#line-attainment-panel) .line-chart-wrap {
+    flex:1;
+    min-height:0;
+  }
+}
 .line-detail-panel { min-width:0; padding:8px 10px; }
 .line-detail-panel h2 { font-size:13px; margin:0 0 5px; }
 .line-chart-wrap { position:relative; height:166px; }
@@ -350,12 +362,12 @@ body.is-loading { overflow:hidden; }
   #line-kpis .kpi { padding:10px 12px; }
   .line-detail-grid {
     grid-template-columns:repeat(2,minmax(0,1fr));
-    grid-template-areas:"burn kanban" "stock attainment" "heatmap heatmap" "remarks remarks";
+    grid-template-areas:"burn kanban" "stock attainment" "remarks hours" "heatmap heatmap";
   }
 }
 @media (max-width:700px) {
   .line-detail-grid {
     grid-template-columns:minmax(0,1fr);
-    grid-template-areas:"burn" "kanban" "stock" "attainment" "heatmap" "remarks";
+    grid-template-areas:"burn" "kanban" "stock" "attainment" "remarks" "heatmap" "hours";
   }
 }

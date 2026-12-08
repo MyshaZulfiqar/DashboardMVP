@@ -79,10 +79,10 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     ${panel('Kanban vs Actual',canvas('line-kanban'),'line-kanban-panel')}
     ${panel('FG Stock',oneModel?stockBridge:canvas('line-stock-cover'),'line-stock-panel')}
     ${panel(combined?'Attainment by line':oneModel?'Daily attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${canvas('line-attainment')}`,'line-attainment-panel')}
-    ${panel('Daily attainment heatmap',heatmap,'line-heatmap-panel')}
     ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
-  </div>
-  ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}`;
+    ${panel('Daily attainment heatmap',heatmap,'line-heatmap-panel')}
+    ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}
+  </div>`;
   if(!window.Chart)return [];
   Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
   Chart.defaults.font.family='Inter, system-ui, sans-serif';
