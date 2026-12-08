@@ -56,6 +56,19 @@ function selectOptions(element,items,value,allLabel) {
   element.innerHTML=`<option value="">${allLabel}</option>`+items.map(item=>`<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('');
   element.value=value;
 }
+const reportingFields=['month','period','week'];
+function renderReportingFilters(container,report,selection,enabled=true) {
+  const weeks=enabled?report.weeks(selection):[];
+  if(enabled && !weeks.includes(Number(selection.week)))selection.week=String(weeks[0]||1);
+  for(const name of reportingFields){
+    const input=container.querySelector(`[name="${name}"]`);
+    input.closest('label').hidden=!enabled;
+    input.disabled=!enabled || (name==='week' && selection.period!=='week');
+    if(!enabled)continue;
+    if(name==='week')input.innerHTML=weeks.map(week=>`<option value="${week}">W${week}</option>`).join('');
+    input.value=selection[name];
+  }
+}
 function renderFilters() {
   const data=service.data;
   selectOptions(filtersForm.elements.line,data.lines,filters.line,'All lines');
@@ -63,21 +76,7 @@ function renderFilters() {
   selectOptions(filtersForm.elements.product,products,filters.product,'All products');
   const codes=service.modelOptions(filters);
   selectOptions(filtersForm.elements.model,codes.map(code=>({id:code,name:code})),filters.model,'All models');
-  const isControl=screen()==='control-end';
-  const reportFields=['month','period','week'];
-  for(const name of reportFields){
-    const input=filtersForm.elements[name];
-    input.closest('label').hidden=isControl;
-    input.disabled=isControl;
-  }
-  if(!isControl){
-    const weeks=metrics.weeks(filters);
-    filtersForm.elements.week.innerHTML=weeks.map(week=>`<option value="${week}">W${week}</option>`).join('');
-    filtersForm.elements.week.disabled=filters.period!=='week';
-    if(!weeks.includes(Number(filters.week)))filters.week=String(weeks[0]||1);
-    for(const field of reportFields)filtersForm.elements[field].value=filters[field];
-  }
-
+  renderReportingFilters(filtersForm,metrics,filters,screen()!=='control-end');
 }
 function kpi(label,value,detail='',tone='') {
   return `<article class="kpi"><p>${label}</p><div class="kpi-value ${tone}">${n(value)}<span>units</span></div>${detail}</article>`;
@@ -132,23 +131,6 @@ function heView() {
   const catalog=heWorkbook?.catalog??defaultHeCatalog;
   const report=new WorkbookMetrics({catalog,state:{...catalog,machines:[],alerts:[]}});
   if(heWorkbook)report.workbook=heWorkbook.tables;
-  const months=[...new Set([
-    ...report.workbook.plans.map(plan=>plan.month.slice(0,7)),
-    ...report.workbook.daily.map(row=>row.date.slice(0,7))
-  ])].sort().reverse();
-  if(!months.length)months.push(heFilters.month);
-  const views=months.flatMap(month=>{
-    const name=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`));
-    return ['month','week'].map(period=>({id:`${month}:${period}`,name:`${name} · ${period==='month'?'Month':'Week'}`}));
-  });
-  const quarters=new Set();
-  for(const month of months){
-    const [year,number]=month.split('-').map(Number);
-    const name=`Q${Math.ceil(number/3)} ${year}`;
-    if(quarters.has(name))continue;
-    quarters.add(name);
-    views.push({id:`${month}:quarter`,name});
-  }
   content.innerHTML=`<div class="he-workbook">
     <input id="he-workbook-file" type="file" accept=".xlsx" hidden>
     <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Open DATA_TSB (2).xlsx to load HE figures.'}</span>
@@ -156,19 +138,13 @@ function heView() {
   <div class="filters" id="he-filters">
     <label>Product<select name="product"></select></label>
     <label>Model<select name="model"></select></label>
-    <label>View<select name="view"></select></label>
-    <label>Week<select name="week" ${heFilters.period==='week'?'':'disabled'}></select></label>
   </div>
   ${metricCards(report.summary(heFilters),heFilters.month)}`;
   const heForm=document.getElementById('he-filters');
+  heForm.append(...reportingFields.map(name=>filtersForm.elements[name].closest('label').cloneNode(true)));
   selectOptions(heForm.querySelector('[name=product]'),catalog.products,heFilters.product,'All products');
   selectOptions(heForm.querySelector('[name=model]'),report.modelOptions(heFilters).map(name=>({id:name,name})),heFilters.model,'All models');
-  const view=heForm.querySelector('[name=view]');
-  view.innerHTML=views.map(item=>`<option value="${item.id}">${item.name}</option>`).join('');
-  view.value=`${heFilters.month}:${heFilters.period}`;
-  const week=heForm.querySelector('[name=week]');
-  week.innerHTML=report.weeks(heFilters).map(value=>`<option value="${value}">W${value}</option>`).join('');
-  week.value=heFilters.week;
+  renderReportingFilters(heForm,report,heFilters);
 }
 function drawCharts(summary) {
   if (!window.Chart) return;
@@ -356,13 +332,9 @@ content.addEventListener('change',async event=>{
     }
     if(!field.closest('#he-filters'))return;
     const {name,value}=field;
-    if(name==='view'){
-      [heFilters.month,heFilters.period]=value.split(':');
-      heFilters.week='1';
-    } else {
-      heFilters[name]=value;
-      if(name==='product')heFilters.model='';
-    }
+    if(name==='month' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(value))return;
+    heFilters[name]=value;
+    if(name==='product')heFilters.model='';
     render();
     document.querySelector(`#he-filters [name="${name}"]`).focus();
     return;
