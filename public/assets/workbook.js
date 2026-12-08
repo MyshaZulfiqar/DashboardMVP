@@ -130,7 +130,7 @@ function readLineTables(workbook,xlsx,catalog,matchesLine,line) {
     const target=number(row.LineOff), delivered=number(row.Kanban);
     return {model_id:modelId(row),date,excel_week:Math.max(1,Math.floor((day-1+workbookWeekOffset(year,month))/7)+1),
       target,line_off:target,kanban:delivered,delivered,actual:number(row.Actual),good:number(row.Good),rejected:number(row.Reject),
-      shift:String(row.Shift??'').trim(),remark:String(row.Remarks??row.Remark??'').trim()};
+      remark:String(row.Remarks??row.Remark??'').trim()};
   });
   const plans=records('Plan').map(row=>{
     const month=String(row.Month??'').trim();

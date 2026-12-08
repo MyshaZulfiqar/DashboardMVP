@@ -7,7 +7,6 @@ const attainment=rows=>total(rows,'line_off')>0?100*total(rows,'actual')/total(r
 export const attainmentTone=value=>value===null?'none':value>=100?'green':value>=90?'amber':'red';
 const dateLabel=date=>date.slice(8,10)+'/'+date.slice(5,7);
 const normalized=value=>String(value??'').toLowerCase().replace(/[^a-z0-9]+/g,'');
-const shiftName=row=>({a:'Shift A',shifta:'Shift A',b:'Shift B',shiftb:'Shift B'})[normalized(row.shift)];
 const noData=text=>`<p class="empty">${text}</p>`;
 const stockLabel=(value)=>value===null?'—':`${number(value)} days`;
 
@@ -27,22 +26,20 @@ export function renderLineCharts(element,report,filters,summary) {
   const oneModel=Boolean(filters.model);
   const workingDay=date=>new Date(`${date}T00:00:00Z`).getUTCDay()!==0;
   const dates=[...new Set(rows.filter(row=>workingDay(row.date)).map(row=>row.date))].sort();
+  const daily=dates.map(date=>rows.filter(row=>row.date===date));
   const modelGroups=models.map(model=>({
     label:report.label(model.id).model, model,
     rows:rows.filter(row=>row.model_id===model.id),
     summary:report.summary({...filters,product:String(model.product_id),model:model.model_code})
   }));
-  const shifts=['Shift A','Shift B'].map(label=>({label,rows:rows.filter(row=>shiftName(row)===label)}));
-  const shiftData=shifts.some(group=>group.rows.length);
   const sortAttainment=(a,b)=>(attainment(a.rows)??Infinity)-(attainment(b.rows)??Infinity);
   const productGroups=products.map(product=>({
     product,label:product.name,rows:rows.filter(row=>models.some(model=>model.id===row.model_id&&model.product_id===product.id))
   })).sort(sortAttainment);
-  const rank=oneModel?shifts:filters.product?[...modelGroups].sort(sortAttainment):
+  const rank=oneModel?daily.map((rows,index)=>({label:dateLabel(dates[index]),rows})).sort(sortAttainment):filters.product?[...modelGroups].sort(sortAttainment):
     productGroups.flatMap(group=>[group,...modelGroups.filter(model=>model.model.product_id===group.product.id)
       .sort(sortAttainment).map(model=>({...model,label:`↳ ${model.label}`}))]);
-  const heatGroups=oneModel?shifts:modelGroups;
-  const heatmap=`<div class="line-table-wrap"><table class="attainment-heatmap"><thead><tr><th scope="col">${oneModel?'Shift':'Model'}</th>${dates.map(date=>`<th scope="col" title="${date}">${dateLabel(date)}</th>`).join('')}</tr></thead><tbody>${heatGroups.map(group=>`<tr><th scope="row">${escape(group.label)}</th>${dates.map(date=>{
+  const heatmap=`<div class="line-table-wrap"><table class="attainment-heatmap"><thead><tr><th scope="col">Model</th>${dates.map(date=>`<th scope="col" title="${date}">${dateLabel(date)}</th>`).join('')}</tr></thead><tbody>${modelGroups.map(group=>`<tr><th scope="row">${escape(group.label)}</th>${dates.map(date=>{
     const score=attainment(group.rows.filter(row=>row.date===date));
     const label=score===null?'No target':`${number(score)}%`;
     return `<td class="rating-${attainmentTone(score)}" title="${escape(group.label)} · ${date} · ${label}">${score===null?'—':label}</td>`;
@@ -69,7 +66,6 @@ export function renderLineCharts(element,report,filters,summary) {
   const safetyDays=dates.length*.2;
   const currentCover=cover(summary);
   const notes=[...new Set(rows.map(row=>row.remark).filter(Boolean))];
-  if(oneModel && !shiftData)notes.push('This workbook has no Shift A or Shift B breakdown for the selected model.');
   if(!report.workbook.events)notes.push('Reopen the workbook to load extended-hours events into this browser.');
   const stockBridge=`<div class="fg-cover-gauge"><meter min="0" max="${Math.max(1,currentCover??0,safetyDays*2)}" value="${Math.max(0,currentCover??0)}" low="${safetyDays}" optimum="${Math.max(1,currentCover??0,safetyDays*2)}" aria-label="Finished goods days of cover"></meter><p>${stockLabel(currentCover)} · safety stock ${number(safetyDays)} days</p></div>
   <dl class="fg-stock-bridge">${[['Opening stock',summary.opening],['+ Production',summary.actual],['− Delivered',summary.delivered],['FG stock',summary.fg]].map(([label,value])=>`<div><dt>${label}</dt><dd>${number(value)}</dd></div>`).join('')}</dl>`;
@@ -77,7 +73,7 @@ export function renderLineCharts(element,report,filters,summary) {
     ${panel('Line-off and production burn-up',canvas('line-burn-up'),'line-burn-up-panel')}
     ${panel('Kanban vs Actual',canvas('line-kanban'),'line-kanban-panel')}
     ${panel('FG Stock',oneModel?stockBridge:canvas('line-stock-cover'),'line-stock-panel')}
-    ${panel(oneModel?'Shift A vs Shift B attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${oneModel&&!shiftData?noData('Shift quantities are unavailable.'):canvas('line-attainment')}`,'line-attainment-panel')}
+    ${panel(oneModel?'Daily attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${canvas('line-attainment')}`,'line-attainment-panel')}
     ${panel('Daily attainment heatmap',heatmap,'line-heatmap-panel')}
     ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
   </div>
@@ -91,7 +87,6 @@ export function renderLineCharts(element,report,filters,summary) {
     const target=document.getElementById(id);
     if(target)charts.push(new Chart(target,{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,...options}}));
   };
-  const daily=dates.map(date=>rows.filter(row=>row.date===date));
   const trendDates=filters.period==='week'?dates:[...new Set(rows.map(row=>row.date))].sort();
   const trendDaily=trendDates.map((date,index)=>rows.filter(row=>
     (index===0 || row.date>trendDates[index-1]) && (index===trendDates.length-1 || row.date<=date)));
