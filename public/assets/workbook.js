@@ -138,11 +138,23 @@ function readLineTables(workbook,xlsx,catalog,matchesLine,line) {
     return {model_id:modelId(row),month:`${month}-01`,opening_stock:number(row.OpeningStock),oem_requirement:number(row.MonthlyRequirement)};
   });
   if(!daily.length || !plans.length)throw new Error(`No ${line} records were found in the Daily and Plan sheets.`);
-  const events=records(workbook.Sheets.Breakup?'Breakup':'ExtHours').map(row=>({
-    date:dateValue(row.Date),product:String(row.Product??'').trim(),model:String(row.Model??'').trim(),
-    cause:String(row.Cause??row.Issue??'Unspecified').trim(),issue:String(row.Issue??row.Cause??'').trim(),
-    jtms:number(row.JTMs),hours:number(row.TotalHours??row.Hours??number(row.JTMs)*number(row.HoursEach))
-  })).filter(event=>/^\d{4}-\d{2}-\d{2}$/.test(event.date));
+  const events=records(workbook.Sheets.Breakup?'Breakup':'ExtHours').map(row=>{
+    let model=String(row.Model??'').trim(), product=String(row.Product??'').trim();
+    if(line==='EC'){
+      // The ExtHours sheet combines the EC model code and product in one cell.
+      const match=/^(046D|178B)\s+(Starter|Alternator)$/i.exec(model);
+      if(match){
+        product ||= match[2];
+        const modelName=match[1].toUpperCase()==='046D'?'Yaris':'Corolla';
+        if(catalog.models.some(item=>item.name===modelName))model=modelName;
+      }
+    }
+    return {
+      date:dateValue(row.Date),product,model,
+      cause:String(row.Cause??row.Issue??'Unspecified').trim(),issue:String(row.Issue??row.Cause??'').trim(),
+      jtms:number(row.JTMs),hours:number(row.TotalHours??row.Hours??number(row.JTMs)*number(row.HoursEach))
+    };
+  }).filter(event=>/^\d{4}-\d{2}-\d{2}$/.test(event.date));
   return {catalog,tables:{daily:daily.sort((a,b)=>a.date.localeCompare(b.date)),plans,events}};
 }
 

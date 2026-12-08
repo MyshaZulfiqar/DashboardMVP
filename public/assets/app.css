@@ -60,11 +60,11 @@
     min-height: 0;
   }
 
-  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"]) .kpis { gap: 8px; }
-  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"]) .kpi { padding: 6px 10px; }
-  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"]) .kpi :is(p,.kpi-value) { margin-bottom: 3px; }
-  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"]) .kpi-value { font-size: clamp(23px, 3.8vh, 34px); }
-  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"]) .kpi small { line-height: 1.25; }
+  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"],[data-screen="ec"]) .kpis { gap: 8px; }
+  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"],[data-screen="ec"]) .kpi { padding: 6px 10px; }
+  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"],[data-screen="ec"]) .kpi :is(p,.kpi-value) { margin-bottom: 3px; }
+  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"],[data-screen="ec"]) .kpi-value { font-size: clamp(23px, 3.8vh, 34px); }
+  :is([data-screen="line-metrics"],[data-screen="he"],[data-screen="ac"],[data-screen="ec"]) .kpi small { line-height: 1.25; }
   [data-screen="line-metrics"] .summary-strip { gap: 6px 14px; padding: 6px 2px; }
 
   [data-screen="line-metrics"] .metrics-layout {

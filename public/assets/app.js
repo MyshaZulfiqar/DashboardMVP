@@ -2,23 +2,26 @@ import {ProductionRepository, ProductionService, WorkbookMetrics, STORAGE_KEY, p
 import {readLineWorkbook, readWorkbook} from './workbook.js';
 import {attainmentTone, renderLineCharts} from './line-charts.js';
 
-const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE',ac:'AC','ai-analytics':'AI Analytics'};
-function lineScreen(id,product,modelCodes) {
+const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE',ac:'AC',ec:'EC','ai-analytics':'AI Analytics'};
+function lineScreen(id,modelsByProduct) {
+  const products=Object.keys(modelsByProduct).map((name,index)=>({id:index+1,line_id:1,name}));
+  const models=products.flatMap(product=>modelsByProduct[product.name].map(code=>
+    ({id:`${product.id}:${code}`,product_id:product.id,name:code,model_code:code})));
   return {
     storageKey:`tsb-${id.toLowerCase()}-workbook-v1`,
     catalog:{
       lines:[{id:1,name:`${id} PROD`}],
-      products:[{id:1,line_id:1,name:product}],
-      models:modelCodes.map((code,index)=>({id:index+1,product_id:1,name:code,model_code:code})),
-      model_codes:modelCodes
+      products,models,
+      model_codes:[...new Set(models.map(model=>model.model_code))]
     },
     filters:{product:'',model:'',period:'month',month:'2026-10',week:'1'},
     workbook:null
   };
 }
 const lineScreens={
-  he:lineScreen('HE','CSM',['Corolla','Yaris','IMV','Cross','Alto','Cultus','HR Porter','AM/Others']),
-  ac:lineScreen('AC','Hose, Tube & HVAC',['Corolla','Yaris','IMV','Cross'])
+  he:lineScreen('HE',{CSM:['Corolla','Yaris','IMV','Cross','Alto','Cultus','HR Porter','AM/Others']}),
+  ac:lineScreen('AC',{'Hose, Tube & HVAC':['Corolla','Yaris','IMV','Cross']}),
+  ec:lineScreen('EC',{Starter:['Corolla','Yaris'],Alternator:['Corolla','Yaris']})
 };
 const content = document.getElementById('content');
 const filtersForm = document.getElementById('filters');
