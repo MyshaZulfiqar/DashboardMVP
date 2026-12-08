@@ -229,13 +229,6 @@
 .page-heading-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
 .page-heading { gap:12px; }
 #open-workbook { padding:7px 11px; font-size:12px; }
-#import-workbook { padding:7px 11px; font-size:12px; }
-#workbook-import-dialog { width:min(420px, calc(100% - 32px)); border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:20px; }
-#workbook-import-dialog::backdrop { background:rgba(6,20,44,.72); }
-#workbook-import-form { display:grid; gap:12px; }
-#workbook-import-form :is(h2,p) { margin:0; }
-#workbook-import-form label { display:grid; gap:5px; }
-.workbook-import-actions { display:flex; justify-content:flex-end; gap:8px; }
 
 .donut-grid .chart-wrap.donut { height:145px; }
 .donut-grid .panel-heading { min-height:34px; }

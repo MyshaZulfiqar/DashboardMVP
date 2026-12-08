@@ -36,13 +36,11 @@ Dark mode is the default; the theme toggle persists the choice. Filters scope al
 
 ## Line Metrics workbook
 
-### Save workbook imports in Neon
+### Automatic workbook history in Neon
 
-Connect Neon to the Vercel project and confirm the pooled `DATABASE_URL` is available in the intended environment. Add a sensitive `WORKBOOK_IMPORT_TOKEN` of at least 32 characters. Generate a random value, for example with `openssl rand -hex 32`, and share it only with workbook importers. Redeploy after setting the variables. Vercel installs the Neon driver from the package lockfile.
+Set the pooled `DATABASE_URL` and the SharePoint settings below in Vercel. On load and every five seconds while Line Metrics is open, the dashboard checks the saved SharePoint workbook and reads the latest successful snapshot from Neon. A daily Vercel production job also checks the source when no dashboard is open. Edits must be saved to SharePoint for the server to see them.
 
-In Line Metrics, choose **Import shared workbook**, select the XLSX file, enter the import key, and select **Save workbook**. Each successful import stores the full parsed workbook as a new dated snapshot. The first import creates the table automatically. Files and parsed data are limited to 3 MB. On refresh or another device, Line Metrics reads the latest saved snapshot and shows its import time. The workbook file and import key are never stored in browser storage. The server returns parsed metrics to anyone who can access the deployment. Use deployment protection if access should be restricted.
-
-Preview deployments with automatic Neon branching can start on a different database branch. Import test data into that preview separately. Production uses its own stable database. Saved snapshots take precedence over the optional SharePoint feed. A failed import leaves the previous snapshot active.
+The first successful sync creates the table automatically. A changed report creates a dated snapshot. The sync updates existing model/date and model/month records, adds new ones, and keeps previously saved dates and months if a subsequent workbook omits them. If SharePoint is unavailable, Line Metrics loads the last saved snapshot. Excel editors and dashboard viewers need no workbook import key. Preview deployments may have a separate Neon branch from production.
 
 ### Local preview and SharePoint feed
 

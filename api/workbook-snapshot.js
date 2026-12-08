@@ -1,85 +1,83 @@
-const {createHash, timingSafeEqual} = require('node:crypto');
 const {neon} = require('@neondatabase/serverless');
-const xlsx = require('../public/assets/vendor/xlsx.mini.min.js');
-const catalog = require('../public/data/catalog.json');
+const {loadSharedWorkbook} = require('../server/sharepoint-workbook');
 
-const maxBytes = 3 * 1024 * 1024;
+let synchronizedVersion;
+let synchronization;
 
-function canImport(authorization) {
-  const token = process.env.WORKBOOK_IMPORT_TOKEN;
-  if (!token || token.length < 32 || typeof authorization !== 'string') return false;
-  const digest = value => createHash('sha256').update(value).digest();
-  return timingSafeEqual(digest(authorization), digest(`Bearer ${token}`));
-}
-
-async function requestBytes(request) {
-  if (Buffer.isBuffer(request.body)) return request.body.length <= maxBytes ? request.body : null;
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > maxBytes) return null;
-    chunks.push(chunk);
+async function synchronize(sql) {
+  if (!synchronization) {
+    synchronization=(async()=>{
+      const {tables,version}=await loadSharedWorkbook(process.env.WORKBOOK_URL);
+      if (version===synchronizedVersion) return;
+      await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(1847210651)`,
+        sql`CREATE TABLE IF NOT EXISTS workbook_snapshots (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          imported_at timestamptz NOT NULL DEFAULT now(),
+          tables jsonb NOT NULL
+        )`,
+        sql`WITH previous AS (
+          SELECT tables FROM workbook_snapshots ORDER BY id DESC LIMIT 1
+        ), incoming AS (
+          SELECT ${JSON.stringify(tables)}::jsonb AS tables
+        ), entries AS (
+          SELECT incoming.tables AS incoming, COALESCE(previous.tables, '{}'::jsonb) AS previous
+          FROM incoming LEFT JOIN previous ON true
+        ), merged AS (
+          SELECT jsonb_object_agg(section, records) AS tables
+          FROM entries
+          CROSS JOIN (VALUES ('daily','date'), ('plans','month')) AS sections(section, date_key)
+          CROSS JOIN LATERAL (
+            SELECT COALESCE(jsonb_agg(row ORDER BY row->>date_key, row->>'model_id'), '[]'::jsonb) AS records
+            FROM (
+              SELECT row FROM jsonb_array_elements(incoming->section) AS new(row)
+              UNION ALL
+              SELECT row FROM jsonb_array_elements(previous->section) AS old(row)
+              WHERE NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements(incoming->section) AS new(row)
+                WHERE new.row->>'model_id'=old.row->>'model_id'
+                  AND new.row->>date_key=old.row->>date_key
+              )
+            ) AS combined
+          ) AS aggregated
+        )
+        INSERT INTO workbook_snapshots (tables)
+        SELECT merged.tables FROM merged
+        WHERE merged.tables IS DISTINCT FROM (SELECT tables FROM previous)`
+      ]);
+      synchronizedVersion=version;
+    })().finally(()=>{synchronization=null;});
   }
-  return Buffer.concat(chunks);
+  return synchronization;
 }
 
 module.exports = async (request,response) => {
   response.setHeader('Cache-Control','private, no-store');
-  const {DATABASE_URL, WORKBOOK_IMPORT_TOKEN} = process.env;
-  if (request.method !== 'GET' && request.method !== 'POST') {
-    response.setHeader('Allow','GET, POST');
+  if (request.method !== 'GET') {
+    response.setHeader('Allow','GET');
     return response.status(405).end();
   }
-  if (!DATABASE_URL) return response.status(503).json({code:'not-configured'});
-  if (WORKBOOK_IMPORT_TOKEN?.length >= 32) response.setHeader('X-Workbook-Import-Enabled','true');
+  if (!process.env.DATABASE_URL) return response.status(503).json({code:'not-configured'});
   try {
-    const sql = neon(DATABASE_URL);
-    if (request.method === 'GET') {
-      const [snapshot] = await sql`
-        SELECT id, imported_at, tables FROM workbook_snapshots ORDER BY id DESC LIMIT 1
-      `.catch(error => {
-        if (error.code === '42P01') return [];
-        throw error;
-      });
-      if (!snapshot) return response.status(204).end();
-      const etag = `"snapshot-${snapshot.id}"`;
-      response.setHeader('ETag',etag);
-      if (request.headers['if-none-match'] === etag) return response.status(304).end();
-      return response.status(200).json(snapshot);
+    const sql=neon(process.env.DATABASE_URL);
+    if (process.env.WORKBOOK_URL) {
+      try {
+        await synchronize(sql);
+      } catch {
+        response.setHeader('X-Workbook-Sync','stale');
+      }
     }
-    if (!canImport(request.headers.authorization)) return response.status(401).json({error:'Invalid workbook import key.'});
-    if (request.headers['content-type'] !== 'application/octet-stream') {
-      return response.status(415).json({error:'Select an Excel workbook (.xlsx).'});
-    }
-    if (Number(request.headers['content-length']) > maxBytes) {
-      return response.status(413).json({error:'The workbook must be 3 MB or smaller.'});
-    }
-    const bytes = await requestBytes(request);
-    if (!bytes) return response.status(413).json({error:'The workbook must be 3 MB or smaller.'});
-    let tables;
-    try {
-      if (bytes.subarray(0,4).toString('hex') !== '504b0304') throw new Error();
-      const {readWorkbook} = await import('../public/assets/workbook.js');
-      tables = readWorkbook(bytes,catalog,xlsx);
-    } catch {
-      return response.status(422).json({error:'The workbook could not be read. Use the DATA_TSB.xlsx layout.'});
-    }
-    const payload=JSON.stringify(tables);
-    if(Buffer.byteLength(payload)>maxBytes) {
-      return response.status(413).json({error:'The parsed workbook is too large to load in the shared dashboard.'});
-    }
-    const [,,[snapshot]] = await sql.transaction([
-      sql`SELECT pg_advisory_xact_lock(1847210651)`,
-      sql`CREATE TABLE IF NOT EXISTS workbook_snapshots (
-        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-        imported_at timestamptz NOT NULL DEFAULT now(),
-        tables jsonb NOT NULL
-      )`,
-      sql`INSERT INTO workbook_snapshots (tables) VALUES (${payload}::jsonb)
-        RETURNING id, imported_at`
-    ]);
-    return response.status(201).json(snapshot);
+    const [snapshot]=await sql`
+      SELECT id, imported_at, tables FROM workbook_snapshots ORDER BY id DESC LIMIT 1
+    `.catch(error=>{
+      if(error.code==='42P01')return [];
+      throw error;
+    });
+    if (!snapshot) return response.status(204).end();
+    const etag=`"snapshot-${snapshot.id}"`;
+    response.setHeader('ETag',etag);
+    if (request.headers['if-none-match']===etag) return response.status(304).end();
+    return response.status(200).json(snapshot);
   } catch {
     return response.status(503).json({error:'Workbook storage is temporarily unavailable.'});
   }

@@ -7,10 +7,6 @@ const filtersForm = document.getElementById('filters');
 const workbookButton = document.getElementById('open-workbook');
 const workbookInput = document.getElementById('workbook-file');
 const workbookStatus = document.getElementById('workbook-status');
-const importButton = document.getElementById('import-workbook');
-const importDialog = document.getElementById('workbook-import-dialog');
-const importForm = document.getElementById('workbook-import-form');
-const importStatus = document.getElementById('workbook-import-status');
 const palette = ['#6598ff','#b297ff','#66cfac','#edbd75','#f07e93','#758198'];
 const remainderColor = '#e96535';
 const charts = [];
@@ -30,8 +26,7 @@ let sharedWorkbook = true;
 let sharedWorkbookVersion;
 let sharedWorkbookUpdated;
 let snapshotVersion;
-let snapshotStatus;
-let snapshotImportEnabled=false;
+let snapshotImportedAt;
 let filters = {line:'',product:'',model:'',month:'2026-10',period:'month',week:'1'};
 let alertState = 'active';
 let screen = () => Object.hasOwn(titles,location.hash.slice(1)) ? location.hash.slice(1) : 'line-metrics';
@@ -232,7 +227,6 @@ function render() {
   document.getElementById('storage-note').hidden=current!=='control-end';
   document.getElementById('workbook-source').hidden=current!=='line-metrics';
   workbookButton.hidden=current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion);
-  importButton.hidden=current!=='line-metrics' || !snapshotImportEnabled;
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
@@ -311,14 +305,13 @@ async function refreshSharedWorkbook() {
   if(localWorkbook || readingWorkbook || refreshingSharedWorkbook || screen()!=='line-metrics')return;
   refreshingSharedWorkbook=true;
   try {
-    const signal=AbortSignal.timeout(10000);
+    const signal=AbortSignal.timeout(16000);
     const snapshotHeaders=snapshotVersion?{'If-None-Match':snapshotVersion}:{};
     const snapshot=await fetch('/api/workbook-snapshot',{cache:'no-store',headers:snapshotHeaders,signal});
     if(localWorkbook || readingWorkbook)return;
-    snapshotImportEnabled=snapshot.headers.get('X-Workbook-Import-Enabled')==='true';
-    importButton.hidden=!snapshotImportEnabled || screen()!=='line-metrics';
+    const snapshotStatus=()=>`Saved workbook · Synced ${dateTime(snapshotImportedAt)}${snapshot.headers.get('X-Workbook-Sync')==='stale'?' · Live sync unavailable':''}`;
     if(snapshot.status===304){
-      workbookStatus.textContent=snapshotStatus;
+      workbookStatus.textContent=snapshotStatus();
       return;
     }
     if(snapshot.status===200){
@@ -326,8 +319,8 @@ async function refreshSharedWorkbook() {
       if(localWorkbook || readingWorkbook)return;
       metrics.workbook=tables;
       snapshotVersion=snapshot.headers.get('ETag');
-      snapshotStatus=`Saved workbook · Imported ${dateTime(imported_at)}`;
-      workbookStatus.textContent=snapshotStatus;
+      snapshotImportedAt=imported_at;
+      workbookStatus.textContent=snapshotStatus();
       if(screen()==='line-metrics')render();
       return;
     }
@@ -336,7 +329,7 @@ async function refreshSharedWorkbook() {
     if(!snapshotUnavailable && snapshot.status!==204)throw new Error('Workbook storage unavailable');
     if(snapshotVersion)return;
     if(!sharedWorkbook){
-      if(snapshot.status===204)workbookStatus.textContent='No workbook has been saved to the shared dashboard yet.';
+      if(snapshot.status===204)workbookStatus.textContent='Waiting for the connected Excel workbook. No shared data is saved yet.';
       return;
     }
     const headers=sharedWorkbookVersion ? {'If-None-Match':sharedWorkbookVersion} : {};
@@ -348,7 +341,7 @@ async function refreshSharedWorkbook() {
     }
     if(response.status===404 || (response.status===503 && (await response.json()).code==='not-configured')){
       sharedWorkbook=false;
-      workbookStatus.textContent=snapshot.status===204?'No workbook has been saved to the shared dashboard yet.':'Shared workbook is not configured. Open DATA_TSB.xlsx to preview it in this browser.';
+      workbookStatus.textContent=snapshot.status===204?'Waiting for the connected Excel workbook. No shared data is saved yet.':'Shared workbook is not configured. Open DATA_TSB.xlsx to preview it in this browser.';
       return;
     }
     if(!response.ok)throw new Error('Shared workbook unavailable');
@@ -402,45 +395,6 @@ workbookInput.addEventListener('change',()=>{
   const file=workbookInput.files[0];
   workbookInput.value='';
   if(file)readWorkbookFile(()=>loadWorkbook(file,null));
-});
-
-importButton.addEventListener('click',()=>{
-  importStatus.textContent='';
-  importDialog.showModal();
-});
-document.getElementById('cancel-workbook-import').addEventListener('click',()=>importDialog.close());
-importDialog.addEventListener('close',()=>importForm.reset());
-importForm.addEventListener('submit',async event=>{
-  event.preventDefault();
-  const file=importForm.elements.workbook.files[0];
-  const token=importForm.elements.token.value.trim();
-  if(!file)return;
-  if(file.size>3*1024*1024){
-    importStatus.textContent='The workbook must be 3 MB or smaller.';
-    return;
-  }
-  const submit=event.submitter;
-  submit.disabled=true;
-  importForm.elements.token.value='';
-  importStatus.textContent='Saving workbook…';
-  try {
-    const response=await fetch('/api/workbook-snapshot',{
-      method:'POST',
-      headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${token}`},
-      body:file,
-      signal:AbortSignal.timeout(22000)
-    });
-    if(!response.ok)throw new Error((await response.json().catch(()=>({}))).error || 'Workbook could not be saved.');
-    localWorkbook=false;
-    workbookHandle=null;
-    importDialog.close();
-    await refreshSharedWorkbook();
-    message('Workbook saved for all dashboard viewers.');
-  } catch(error) {
-    importStatus.textContent=error.message;
-  } finally {
-    submit.disabled=false;
-  }
 });
 
 async function init(){
