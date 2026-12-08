@@ -229,8 +229,8 @@
 .page-heading-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
 .page-heading { gap:12px; }
 #open-workbook { padding:7px 11px; font-size:12px; }
-.he-workbook { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:12px; }
-.he-workbook [role="status"] { color:var(--muted); font-size:12px; }
+.line-workbook { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:12px; }
+.line-workbook [role="status"] { color:var(--muted); font-size:12px; }
 
 .donut-grid .chart-wrap.donut { height:145px; }
 .donut-grid .panel-heading { min-height:34px; }

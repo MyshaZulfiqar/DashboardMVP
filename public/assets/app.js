@@ -1,13 +1,23 @@
 import {ProductionRepository, ProductionService, WorkbookMetrics, STORAGE_KEY, plantDate} from './data.js';
-import {readHeWorkbook, readWorkbook} from './workbook.js';
+import {readLineWorkbook, readWorkbook} from './workbook.js';
 
-const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE','ai-analytics':'AI Analytics'};
-const HE_STORAGE_KEY = 'tsb-he-workbook-v1';
-const heModels = ['Corolla','Yaris','IMV','Cross','Alto','Cultus','HR Porter','AM/Others'];
-const defaultHeCatalog = {
-  lines:[{id:2,name:'HE PROD'}],products:[{id:1,line_id:2,name:'CSM'}],
-  models:heModels.map((code,index)=>({id:index+1,product_id:1,name:code,model_code:code})),
-  model_codes:heModels
+const titles = {'shop-floor':'Shop Floor','control-end':'Control End','line-metrics':'Line Metrics',he:'HE',ac:'AC','ai-analytics':'AI Analytics'};
+function lineScreen(id,product,modelCodes) {
+  return {
+    storageKey:`tsb-${id.toLowerCase()}-workbook-v1`,
+    catalog:{
+      lines:[{id:1,name:`${id} PROD`}],
+      products:[{id:1,line_id:1,name:product}],
+      models:modelCodes.map((code,index)=>({id:index+1,product_id:1,name:code,model_code:code})),
+      model_codes:modelCodes
+    },
+    filters:{product:'',model:'',period:'month',month:'2026-10',week:'1'},
+    workbook:null
+  };
+}
+const lineScreens={
+  he:lineScreen('HE','CSM',['Corolla','Yaris','IMV','Cross','Alto','Cultus','HR Porter','AM/Others']),
+  ac:lineScreen('AC','Hose, Tube & HVAC',['Corolla','Yaris','IMV','Cross'])
 };
 const content = document.getElementById('content');
 const filtersForm = document.getElementById('filters');
@@ -24,8 +34,6 @@ const esc = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<
 const dateTime = value => value ? new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',dateStyle:'medium',timeStyle:'medium'}).format(new Date(value)) : 'Not recorded';
 let service;
 let metrics;
-let heWorkbook;
-let heFilters={product:'',model:'',period:'month',month:'2026-10',week:'1'};
 let workbookHandle;
 let workbookStamp;
 let readingWorkbook = false;
@@ -117,34 +125,35 @@ function metricsView(s) {
   <div class="metrics-layout"><div class="charts-column"><div class="main-charts">${chartCard('Line-off vs Production','target-chart','Units · selected period')}${chartCard('Line-off & Production Trend','production-trend','Green ahead · Red behind')}</div><div class="donut-grid">${chartCard('Production','production-donut','',true)}${chartCard('Backlog','backlog-chart',`OEM · ${n(s.oem)} units`,true)}${chartCard('Good Parts','good-chart','',true)}${chartCard('Rejected Parts','rejected-chart','',true)}${chartCard('Delivered','delivered-donut','',true)}</div></div><aside>${machinesPanel(s)}${alertsPanel()}</aside></div>`;
   drawCharts(s);
 }
-function setHeWorkbook(workbook) {
-  heWorkbook=workbook;
+function setLineWorkbook(line,workbook) {
+  line.workbook=workbook;
   if(!workbook)return;
   const populated=workbook.tables.daily.filter(row=>row.line_off || row.actual || row.delivered || row.extended_hours || row.downtime_minutes).map(row=>row.date.slice(0,7));
   const openingMonths=workbook.tables.plans.filter(plan=>plan.opening_stock).map(plan=>plan.month.slice(0,7));
   const allMonths=workbook.tables.plans.map(plan=>plan.month.slice(0,7));
   const plannedMonths=new Set(allMonths);
   const latest=[...populated,...openingMonths].filter(month=>plannedMonths.has(month)).sort().at(-1)??allMonths.sort().at(-1);
-  heFilters={product:'',model:'',period:'month',month:latest,week:'1'};
+  line.filters={product:'',model:'',period:'month',month:latest,week:'1'};
 }
-function heView() {
-  const catalog=heWorkbook?.catalog??defaultHeCatalog;
+function lineView(id,line) {
+  const {workbook,filters}=line;
+  const catalog=workbook?.catalog??line.catalog;
   const report=new WorkbookMetrics({catalog,state:{...catalog,machines:[],alerts:[]}});
-  if(heWorkbook)report.workbook=heWorkbook.tables;
-  content.innerHTML=`<div class="he-workbook">
-    <input id="he-workbook-file" type="file" accept=".xlsx" hidden>
-    <span role="status">${heWorkbook?'Workbook loaded in this browser.':'Open DATA_TSB (2).xlsx to load HE figures.'}</span>
+  if(workbook)report.workbook=workbook.tables;
+  content.innerHTML=`<div class="line-workbook">
+    <input id="${id}-workbook-file" type="file" accept=".xlsx" hidden>
+    <span role="status">${workbook?'Workbook loaded in this browser.':`Open DATA_TSB (2).xlsx to load ${titles[id]} figures.`}</span>
   </div>
-  <div class="filters" id="he-filters">
+  <div class="filters" id="${id}-filters">
     <label>Product<select name="product"></select></label>
     <label>Model<select name="model"></select></label>
   </div>
-  ${metricCards(report.summary(heFilters),heFilters.month)}`;
-  const heForm=document.getElementById('he-filters');
-  heForm.append(...reportingFields.map(name=>filtersForm.elements[name].closest('label').cloneNode(true)));
-  selectOptions(heForm.querySelector('[name=product]'),catalog.products,heFilters.product,'All products');
-  selectOptions(heForm.querySelector('[name=model]'),report.modelOptions(heFilters).map(name=>({id:name,name})),heFilters.model,'All models');
-  renderReportingFilters(heForm,report,heFilters);
+  ${metricCards(report.summary(filters),filters.month)}`;
+  const lineForm=document.getElementById(`${id}-filters`);
+  lineForm.append(...reportingFields.map(name=>filtersForm.elements[name].closest('label').cloneNode(true)));
+  selectOptions(lineForm.querySelector('[name=product]'),catalog.products,filters.product,'All products');
+  selectOptions(lineForm.querySelector('[name=model]'),report.modelOptions(filters).map(name=>({id:name,name})),filters.model,'All models');
+  renderReportingFilters(lineForm,report,filters);
 }
 function drawCharts(summary) {
   if (!window.Chart) return;
@@ -258,24 +267,25 @@ function controlView() {
 function render() {
   while(charts.length) charts.pop().destroy();
   const current=screen();
-  if(current!=='shop-floor' && current!=='he')renderFilters();
+  const line=lineScreens[current];
+  if(current!=='shop-floor' && !line)renderFilters();
   document.body.dataset.screen=current;
   const isFloor=current==='shop-floor';
   displayedFloorDate=isFloor?plantDate():null;
   displayedControlDate=current==='control-end'?plantDate():null;
   const summary=isFloor?service.floorSnapshot():current==='line-metrics'?metrics.summary(filters):null;
   // Detach filter controls entirely on Shop Floor; restore the same form on reporting/control screens.
-  if(isFloor || current==='he')filtersForm.remove();
+  if(isFloor || line)filtersForm.remove();
   else if(!filtersForm.isConnected)document.getElementById('storage-note').before(filtersForm);
   document.getElementById('storage-note').hidden=current!=='control-end';
   document.getElementById('workbook-source').hidden=current!=='line-metrics';
-  workbookButton.hidden=current!=='he' && (current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion));
+  workbookButton.hidden=!line && (current!=='line-metrics' || Boolean(snapshotVersion || sharedWorkbookVersion));
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('selected',a.hash===`#${current}`);if(a.hash===`#${current}`)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   if(current==='line-metrics') metricsView(summary);
-  else if(current==='he') heView();
+  else if(line) lineView(current,line);
   else if(current==='shop-floor') floorView(summary);
   else if(current==='control-end') controlView();
   else content.innerHTML='<section class="panel coming"><span class="coming-icon">✧</span><p class="eyebrow">AI ANALYTICS</p><h2>Coming Soon / On Hold</h2><p>Production insights will be available here in a future release.</p></section>';
@@ -305,38 +315,40 @@ document.getElementById('theme').addEventListener('click',()=>{
   if(service)render();
 });
 content.addEventListener('change',async event=>{
-  if(screen()==='he'){
+  const page=screen();
+  const line=lineScreens[page];
+  if(line){
     const field=event.target;
-    if(field.id==='he-workbook-file'){
+    if(field.id===`${page}-workbook-file`){
       const file=field.files[0];
       if(!file)return;
       field.disabled=true;
       try {
-        const workbook=readHeWorkbook(await file.arrayBuffer());
+        const workbook=readLineWorkbook(await file.arrayBuffer(),titles[page]);
         let saved=true;
-        try { localStorage.setItem(HE_STORAGE_KEY,JSON.stringify(workbook)); }
+        try { localStorage.setItem(line.storageKey,JSON.stringify(workbook)); }
         catch { saved=false; }
-        setHeWorkbook(workbook);
-        if(screen()==='he'){
+        setLineWorkbook(line,workbook);
+        if(screen()===page){
           render();
           if(saved)document.getElementById('message').hidden=true;
-          else message('HE figures loaded, but browser storage is unavailable. Upload again after reloading.',true);
+          else message(`${titles[page]} figures loaded, but browser storage is unavailable. Upload again after reloading.`,true);
         }
       } catch(error) {
-        if(screen()==='he')message(error.message,true);
+        if(screen()===page)message(error.message,true);
       } finally {
         field.disabled=false;
         field.value='';
       }
       return;
     }
-    if(!field.closest('#he-filters'))return;
+    if(!field.closest(`#${page}-filters`))return;
     const {name,value}=field;
     if(name==='month' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(value))return;
-    heFilters[name]=value;
-    if(name==='product')heFilters.model='';
+    line.filters[name]=value;
+    if(name==='product')line.filters.model='';
     render();
-    document.querySelector(`#he-filters [name="${name}"]`).focus();
+    document.querySelector(`#${page}-filters [name="${name}"]`).focus();
     return;
   }
   if(event.target.id==='alert-filter'){alertState=event.target.value;render();}
@@ -452,8 +464,9 @@ async function readWorkbookFile(action) {
 }
 
 workbookButton.addEventListener('click',()=>{
-  if(screen()==='he'){
-    document.getElementById('he-workbook-file').click();
+  const page=screen();
+  if(lineScreens[page]){
+    document.getElementById(`${page}-workbook-file`).click();
     return;
   }
   if(!window.showOpenFilePicker){
@@ -481,12 +494,14 @@ workbookInput.addEventListener('change',()=>{
 async function init(){
   showLoadingScreen();
   try{const theme=localStorage.getItem('tsb-theme');if(['dark','light'].includes(theme))document.documentElement.dataset.theme=theme;}catch{}
-  try{
-    const stored=JSON.parse(localStorage.getItem(HE_STORAGE_KEY));
-    if(Array.isArray(stored?.tables?.daily)&&stored.tables.plans?.length&&Array.isArray(stored.catalog?.model_codes)){
-      setHeWorkbook(stored);
-    }
-  }catch{/* An unavailable or invalid local workbook can be replaced on the HE screen. */}
+  for(const line of Object.values(lineScreens)){
+    try{
+      const stored=JSON.parse(localStorage.getItem(line.storageKey));
+      if(Array.isArray(stored?.tables?.daily)&&stored.tables.plans?.length&&Array.isArray(stored.catalog?.model_codes)){
+        setLineWorkbook(line,stored);
+      }
+    }catch{/* An unavailable or invalid local workbook can be replaced on its line screen. */}
+  }
   const responses=await Promise.all([fetch('/data/demo.json'),fetch('/data/catalog.json')]);
   if(responses.some(response=>!response.ok))throw new Error('Dashboard data or variant catalog could not be loaded.');
   const [seed,catalog]=await Promise.all(responses.map(response=>response.json()));
