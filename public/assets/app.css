@@ -115,7 +115,7 @@ body.is-loading { overflow:hidden; }
 .line-detail-grid {
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr);
-  grid-template-areas:"burn kanban remarks" "stock attainment backlog" "heatmap heatmap hours";
+  grid-template-areas:"burn kanban insights" "stock attainment backlog" "heatmap heatmap hours";
   gap:8px;
   margin-bottom:8px;
 }
@@ -125,9 +125,9 @@ body.is-loading { overflow:hidden; }
 #line-stock-panel { grid-area:stock; }
 #line-attainment-panel { grid-area:attainment; }
 #line-heatmap-panel { grid-area:heatmap; }
-#line-remarks-panel { grid-area:remarks; }
+#line-insights-panel { grid-area:insights; }
 #line-backlog-panel { grid-area:backlog; }
-#line-remarks-panel { overflow:auto; }
+#line-insights-panel { overflow:auto; }
 .line-backlog-rank { color:var(--muted); font-size:11px; margin:4px 0; }
 #line-hours-panel { grid-area:hours; }
 @media (min-width:981px) {
@@ -165,12 +165,16 @@ body.is-loading { overflow:hidden; }
   #line-kpis .kpi { padding:10px 12px; }
   .line-detail-grid {
     grid-template-columns:repeat(2,minmax(0,1fr));
-    grid-template-areas:"burn kanban" "stock attainment" "heatmap remarks" "heatmap backlog" "hours hours";
+    grid-template-areas:"burn kanban" "stock attainment" "heatmap insights" "heatmap backlog" "hours hours";
   }
 }
 @media (max-width:700px) {
   .line-detail-grid {
     grid-template-columns:minmax(0,1fr);
-    grid-template-areas:"burn" "kanban" "stock" "attainment" "remarks" "backlog" "heatmap" "hours";
+    grid-template-areas:"burn" "kanban" "stock" "attainment" "insights" "backlog" "heatmap" "hours";
   }
 }
+
+.line-insight-list { margin:0; padding-left:16px; color:var(--muted); font-size:12px; line-height:1.4; }
+.line-insight-list li + li { margin-top:5px; }
+#line-insights-panel h3 { margin:8px 0 4px; font-size:11px; }

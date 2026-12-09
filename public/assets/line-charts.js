@@ -88,6 +88,24 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
   const currentCover=cover(summary);
   const notes=[...new Set(rows.map(row=>row.remark).filter(Boolean))];
   if(!report.workbook.events)notes.push('Reopen the workbook to load extended-hours events into this browser.');
+  const gap=summary.actual-summary.line_off;
+  const insights=[];
+  if(summary.line_off>0){
+    const misses=daily.filter(day=>total(day,'line_off')>total(day,'actual')).length;
+    const scheduled=daily.filter(day=>total(day,'line_off')>0).length;
+    insights.push(gap===0?'Production matched Line-off.':`Production was ${number(Math.abs(gap))} units ${gap<0?'below':'above'} Line-off (${number(attainment(rows))}%).`);
+    if(scheduled)insights.push(`Production missed Line-off on ${misses} of ${scheduled} working days with a target.`);
+  }
+  if(summary.oem>0){
+    insights.push(summary.backlog>0?`${number(summary.backlog)} units are still due against the OEM requirement.`:
+      summary.backlog<0?`Deliveries exceeded the OEM requirement by ${number(-summary.backlog)} units.`:'Deliveries met the OEM requirement.');
+  }
+  const rankedGroups=comparisonGroups.filter(group=>attainment(group.rows)!==null).sort(sortAttainment);
+  if(!oneModel && rankedGroups.length>1 && attainment(rankedGroups[0].rows)<attainment(rankedGroups.at(-1).rows)){
+    const lowest=rankedGroups[0];
+    insights.push(`${lowest.label} had the lowest production against Line-off at ${number(attainment(lowest.rows))}%.`);
+  }
+  const insightList=items=>`<ul class="line-insight-list">${items.map(item=>`<li>${escape(item)}</li>`).join('')}</ul>`;
   const stockBridge=`<div class="fg-cover-gauge"><meter min="0" max="${Math.max(1,currentCover??0,safetyDays*2)}" value="${Math.max(0,currentCover??0)}" low="${safetyDays}" optimum="${Math.max(1,currentCover??0,safetyDays*2)}" aria-label="Finished goods days of cover"></meter><p>${stockLabel(currentCover)} · safety stock ${number(safetyDays)} days</p></div>
   <dl class="fg-stock-bridge">${[['Opening stock',summary.opening],['+ Production',summary.actual],['− Delivered',summary.delivered],['FG stock',summary.fg]].map(([label,value])=>`<div><dt>${label}</dt><dd>${number(value)}</dd></div>`).join('')}</dl>`;
   element.innerHTML=`<div class="line-detail-grid">
@@ -95,7 +113,7 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     ${panel('Kanban vs Actual',canvas('line-kanban'),'line-kanban-panel')}
     ${panel('FG Stock',oneModel?stockBridge:canvas('line-stock-cover'),'line-stock-panel')}
     ${panel(combined?'Production vs Line-off by line (%)':oneModel?'Daily production vs Line-off (%)':filters.product?'Production vs Line-off by model (%)':'Production vs Line-off by product and model (%)',`${attainmentKey()}${canvas('line-attainment')}`,'line-attainment-panel')}
-    ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
+    ${panel('Insights',`${insights.length?insightList(insights):noData('No production or OEM target for this selection.')}${notes.length?`<h3>Workbook notes</h3>${insightList(notes)}`:''}`,'line-insights-panel')}
     ${panel('Backlog vs Monthly OEM',backlogRank.length?`<p class="line-backlog-rank">${escape(backlogCaption)}</p>${canvas('line-backlog')}`:noData('No monthly OEM requirement for this selection.'),'line-backlog-panel')}
     ${panel('Daily Production vs Line-off Heatmap',attainmentKey(true)+heatmap,'line-heatmap-panel')}
     ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}
