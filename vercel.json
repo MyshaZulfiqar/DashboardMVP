@@ -3,11 +3,6 @@
   "framework": null,
   "buildCommand": null,
   "outputDirectory": "public",
-  "crons": [{ "path": "/api/workbook-snapshot", "schedule": "0 2 * * *" }],
-  "functions": {
-    "api/workbook.js": { "maxDuration": 20 },
-    "api/workbook-snapshot.js": { "maxDuration": 20 }
-  },
   "headers": [
     { "source": "/(.*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },

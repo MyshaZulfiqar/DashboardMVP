@@ -12,7 +12,6 @@ const fieldByLabel = {
   noofpartsrejected:'rejected'
 };
 const lineAliases = {acprod:'acprod',acprodd:'acprod',heprod:'heprod',ecprod:'ecprod'};
-const productAliases = {hosetubehvac:'hosetubehvac',csm:'csmecm',ecm:'csmecm'};
 
 function numeric(cell, field) {
   const value = cell?.v;
@@ -58,10 +57,6 @@ function monthColumns(sheet, xlsx, lastColumn) {
   return months;
 }
 
-export function readWorkbook(bytes, catalog, xlsx=globalThis.XLSX) {
-  return readTables(xlsx.read(bytes,{type:'array',cellNF:true}),catalog,xlsx);
-}
-
 export function readLineWorkbook(bytes, line, xlsx=globalThis.XLSX) {
   const workbook=xlsx.read(bytes,{type:'array'});
   const key=normalize(line);
@@ -95,7 +90,7 @@ export function readLineWorkbook(bytes, line, xlsx=globalThis.XLSX) {
     if(!catalog.model_codes.includes(code))catalog.model_codes.push(code);
   }
   const formatted=xlsx.read(bytes,{type:'array',cellNF:true,sheets:[name]});
-  const tables=readTables({SheetNames:[name],Sheets:formatted.Sheets},catalog,xlsx,true);
+  const tables=readWideLineTable({SheetNames:[name],Sheets:formatted.Sheets},catalog,xlsx);
   return {catalog,tables};
 }
 
@@ -158,10 +153,10 @@ function readLineTables(workbook,xlsx,catalog,matchesLine,line) {
   return {catalog,tables:{daily:daily.sort((a,b)=>a.date.localeCompare(b.date)),plans,events}};
 }
 
-function readTables(workbook,catalog,xlsx,heOnly=false) {
+function readWideLineTable(workbook,catalog,xlsx) {
   const daily=[], plans=[], seen=new Set();
   for (const name of workbook.SheetNames) {
-    const line=heOnly?catalog.lines[0]:catalog.lines.find(item=>normalize(item.name)===lineAliases[normalize(name)]);
+    const line=catalog.lines[0];
     const sheet=workbook.Sheets[name];
     if (!line || !sheet['!ref']) continue;
     const last=xlsx.utils.decode_range(sheet['!ref']).e;
@@ -173,7 +168,7 @@ function readTables(workbook,catalog,xlsx,heOnly=false) {
     for (let row=2;row<=last.r;row++) {
       const productName=normalize(cell(row,0)?.v);
       if (productName) {
-        const catalogName=heOnly?productName:(productAliases[productName] ?? productName);
+        const catalogName=productName;
         product=catalog.products.find(item=>item.line_id===line.id && normalize(item.name)===catalogName);
         group=null;
       }

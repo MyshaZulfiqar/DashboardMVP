@@ -15,39 +15,30 @@
 <body class="is-loading">
   <div class="loading-overlay" id="loading-screen" role="status">
     <img src="/assets/logo.png" width="132" height="132" alt="" fetchpriority="high">
-    <span id="loading-label">Loading Line Metrics</span>
+    <span id="loading-label">Loading Overview</span>
   </div>
   <div id="dashboard" inert>
   <header>
-    <a class="brand" href="#line-metrics"><img class="brand-logo" src="/assets/logo.png" width="46" height="46" alt="Company logo"><span>TSB <b>PRODUCTION</b><small>THERMAL SYSTEMS · OPERATIONS</small></span></a>
+    <a class="brand" href="#overview"><img class="brand-logo" src="/assets/logo.png" width="46" height="46" alt="Company logo"><span>TSB <b>PRODUCTION</b><small>THERMAL SYSTEMS · OPERATIONS</small></span></a>
     <div class="header-right"><span class="demo-badge">DEMO WORKSPACE</span><button id="theme" type="button" aria-label="Toggle light and dark theme">◐ <span>Theme</span></button></div>
   </header>
   <nav aria-label="Main navigation">
-    <a href="#shop-floor">Shop Floor</a><a href="#control-end">Control End</a><a href="#line-metrics">Line Metrics</a><a href="#overview">Overview</a><a href="#he">HE</a><a href="#ac">AC</a><a href="#ec">EC</a><a href="#ai-analytics">AI Analytics</a>
+    <a href="#overview">Overview</a><a href="#he">HE</a><a href="#ac">AC</a><a href="#ec">EC</a><a href="#ai-analytics">AI Analytics</a>
     <span class="nav-note">Production intelligence</span>
   </nav>
   <main>
     <div class="page-heading">
-      <div><p class="eyebrow">OPERATIONS OVERVIEW</p><h1 id="page-title">Line Metrics</h1></div>
+      <div><p class="eyebrow">OPERATIONS OVERVIEW</p><h1 id="page-title">Overview</h1></div>
       <div class="page-heading-actions">
         <button class="primary" id="open-workbook" type="button" hidden>Open Excel workbook</button>
-        <div class="updated">● <span id="updated">Loading Line Metrics</span><small>Pakistan Standard Time · UTC+05</small></div>
+        <div class="updated">● <span id="updated">Loading Overview</span><small>Pakistan Standard Time · UTC+05</small></div>
       </div>
     </div>
-    <form class="filters" id="filters">
-      <label>Line<select name="line" aria-label="Line"></select></label>
-      <label>Product<select name="product" aria-label="Product"></select></label>
-      <label>Model<select name="model" aria-label="Model"></select></label>
+    <template id="reporting-fields">
       <label>Reporting month<input type="month" name="month" value="2026-10" required></label>
-      <label class="metrics-filter">View<select name="period"><option value="month">Month</option><option value="quarter">Quarter</option><option value="week">Week</option></select></label>
-      <label class="metrics-filter">Week<select name="week"><option value="1">W1</option><option value="2">W2</option><option value="3">W3</option><option value="4">W4</option><option value="5">W5</option><option value="6">W6</option></select></label>
-      <button class="primary">Apply filters ↗</button>
-    </form>
-    <p class="storage-note" id="storage-note">Control End changes are saved in this browser.</p>
-    <div class="workbook-source" id="workbook-source" hidden>
-      <input id="workbook-file" type="file" accept=".xlsx" hidden>
-      <span id="workbook-status" role="status">Open DATA_TSB.xlsx to load your production figures.</span>
-    </div>
+      <label>View<select name="period"><option value="month">Month</option><option value="quarter">Quarter</option><option value="week">Week</option></select></label>
+      <label>Week<select name="week"><option value="1">W1</option><option value="2">W2</option><option value="3">W3</option><option value="4">W4</option><option value="5">W5</option><option value="6">W6</option></select></label>
+    </template>
     <div id="message" role="status" aria-live="polite" hidden></div>
     <div id="content"></div>
     <footer></footer>
