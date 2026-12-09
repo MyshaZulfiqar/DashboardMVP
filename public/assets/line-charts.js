@@ -9,6 +9,10 @@ const dateLabel=date=>date.slice(8,10)+'/'+date.slice(5,7);
 const normalized=value=>String(value??'').toLowerCase().replace(/[^a-z0-9]+/g,'');
 const noData=text=>`<p class="empty">${text}</p>`;
 const stockLabel=(value)=>value===null?'—':`${number(value)} days`;
+const ratingLabels={green:'100% or more',amber:'90% to under 100%',red:'Below 90%',none:'No target'};
+const attainmentKey=(showNoTarget=false)=>`<p class="line-chart-key" aria-label="Production vs Line-off color legend">${Object.entries(ratingLabels)
+  .filter(([tone])=>showNoTarget || tone!=='none')
+  .map(([tone,label])=>`<span class="rating-${tone}">${label}</span>`).join('')}</p>`;
 
 function panel(title,body,id='') {
   return `<section class="panel line-detail-panel" ${id?`id="${id}"`:''}><h2>${title}</h2>${body}</section>`;
@@ -30,13 +34,24 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
   const modelGroups=models.map(model=>({
     label:report.label(model.id).model, model,
     rows:rows.filter(row=>row.model_id===model.id),
-    summary:report.summary({...filters,product:String(model.product_id),model:model.model_code})
+    summary:report.summary({...filters,product:String(model.product_id),model:model.model_code}),
+    monthly:report.summary({...filters,period:'month',product:String(model.product_id),model:model.model_code})
   }));
   const comparisonGroups=combined?report.data.lines.map(line=>{
     const lineFilters={...filters,line:String(line.id)};
     const ids=new Set(report.models(lineFilters).map(model=>model.id));
-    return {label:line.name,rows:rows.filter(row=>ids.has(row.model_id)),summary:report.summary(lineFilters)};
+    return {label:line.name,rows:rows.filter(row=>ids.has(row.model_id)),summary:report.summary(lineFilters),
+      monthly:report.summary({...lineFilters,period:'month'})};
   }):modelGroups;
+  const backlogRank=comparisonGroups.filter(group=>group.monthly.monthly_oem>0).map(group=>({
+    label:!combined && !filters.product && products.length>1?`${report.label(group.model.id).product} · ${group.label}`:group.label,
+    oem:group.monthly.monthly_oem,backlog:group.monthly.backlog,
+    rate:100*group.monthly.backlog/group.monthly.monthly_oem
+  })).sort((a,b)=>a.rate-b.rate || a.label.localeCompare(b.label));
+  const best=backlogRank[0], worst=backlogRank.at(-1);
+  const backlogCaption=backlogRank.length>1 && best.rate!==worst.rate?
+    `Best: ${best.label} (${number(best.rate)}%) · Worst: ${worst.label} (${number(worst.rate)}%)`:
+    best?`Backlog is ${number(best.rate)}% of monthly OEM`:'';
   const sortAttainment=(a,b)=>(attainment(a.rows)??Infinity)-(attainment(b.rows)??Infinity);
   const productGroups=products.map(product=>({
     product,label:product.name,rows:rows.filter(row=>models.some(model=>model.id===row.model_id&&model.product_id===product.id))
@@ -46,8 +61,9 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
       .sort(sortAttainment).map(model=>({...model,label:`↳ ${model.label}`}))]);
   const heatmap=`<div class="line-table-wrap"><table class="attainment-heatmap"><thead><tr><th scope="col">${combined?'Line':'Model'}</th>${dates.map(date=>`<th scope="col" title="${date}">${dateLabel(date)}</th>`).join('')}</tr></thead><tbody>${comparisonGroups.map(group=>`<tr><th scope="row">${escape(group.label)}</th>${dates.map(date=>{
     const score=attainment(group.rows.filter(row=>row.date===date));
-    const label=score===null?'No target':`${number(score)}%`;
-    return `<td class="rating-${attainmentTone(score)}" title="${escape(group.label)} · ${date} · ${label}">${score===null?'—':label}</td>`;
+    const tone=attainmentTone(score);
+    const label=`${escape(group.label)} · ${date} · ${ratingLabels[tone]}`;
+    return `<td class="rating-${tone}" title="${label}" aria-label="${label}"></td>`;
   }).join('')}</tr>`).join('')}</tbody></table></div>`;
   const matchingEvents=(report.workbook.events??[]).filter(event=>report.dateInScope(filters,event.date));
   const events=matchingEvents.filter(event=>{
@@ -78,9 +94,10 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     ${panel('Line-off and production burn-up',canvas('line-burn-up'),'line-burn-up-panel')}
     ${panel('Kanban vs Actual',canvas('line-kanban'),'line-kanban-panel')}
     ${panel('FG Stock',oneModel?stockBridge:canvas('line-stock-cover'),'line-stock-panel')}
-    ${panel(combined?'Attainment by line':oneModel?'Daily attainment':'Attainment',`<p class="line-chart-key"><span class="rating-green">100% or more</span><span class="rating-amber">90–99.9%</span><span class="rating-red">Below 90%</span></p>${canvas('line-attainment')}`,'line-attainment-panel')}
+    ${panel(combined?'Production vs Line-off by line (%)':oneModel?'Daily production vs Line-off (%)':filters.product?'Production vs Line-off by model (%)':'Production vs Line-off by product and model (%)',`${attainmentKey()}${canvas('line-attainment')}`,'line-attainment-panel')}
     ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
-    ${panel('Daily attainment heatmap',heatmap,'line-heatmap-panel')}
+    ${panel('Backlog vs Monthly OEM',backlogRank.length?`<p class="line-backlog-rank">${escape(backlogCaption)}</p>${canvas('line-backlog')}`:noData('No monthly OEM requirement for this selection.'),'line-backlog-panel')}
+    ${panel('Daily attainment heatmap',attainmentKey(true)+heatmap,'line-heatmap-panel')}
     ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}
   </div>`;
   if(!window.Chart)return [];
@@ -114,7 +131,13 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     ...(oneModel?{pace:{position:'right',beginAtZero:true,title:{display:true,text:'Units/day'},grid:{drawOnChartArea:false}}}:{})
   }});
   const scores=rank.map(group=>attainment(group.rows));
-  create('line-attainment','bar',rank.map(group=>group.label),[{label:'Attainment %',data:scores,backgroundColor:scores.map(value=>colors[attainmentTone(value)])}],{indexAxis:'y',scales:{x:{beginAtZero:true,suggestedMax:100}}});
+  create('line-attainment','bar',rank.map(group=>group.label),[{label:'Production as % of Line-off',data:scores,backgroundColor:scores.map(value=>colors[attainmentTone(value)])}],{indexAxis:'y',scales:{x:{beginAtZero:true,suggestedMax:100}}});
+  create('line-backlog','bar',backlogRank.map(group=>group.label),[
+    {label:'Monthly OEM',data:backlogRank.map(group=>group.oem),backgroundColor:blue},
+    {label:'Backlog',data:backlogRank.map(group=>group.backlog),backgroundColor:purple}
+  ],{indexAxis:'y',scales:{x:{beginAtZero:true}},plugins:{legend:{labels:{boxWidth:8,padding:6}},tooltip:{callbacks:{
+    afterBody:items=>items.length?`${number(backlogRank[items[0].dataIndex].rate)}% of monthly OEM`:''
+  }}}});
   const compare=oneModel?daily:comparisonGroups.map(group=>group.rows);
   const kanban=[{label:'Kanban',data:compare.map(group=>total(group,'kanban')),backgroundColor:blue},{label:'Actual',data:compare.map(group=>total(group,'actual')),backgroundColor:purple}];
   if(oneModel)kanban.unshift({label:'Line-off',data:compare.map(group=>total(group,'line_off')),backgroundColor:colors.none});
