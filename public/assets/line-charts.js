@@ -97,7 +97,7 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     ${panel(combined?'Production vs Line-off by line (%)':oneModel?'Daily production vs Line-off (%)':filters.product?'Production vs Line-off by model (%)':'Production vs Line-off by product and model (%)',`${attainmentKey()}${canvas('line-attainment')}`,'line-attainment-panel')}
     ${panel('Remarks',notes.length?`<ul>${notes.map(note=>`<li>${escape(note)}</li>`).join('')}</ul>`:noData('No workbook remarks for this selection.'),'line-remarks-panel')}
     ${panel('Backlog vs Monthly OEM',backlogRank.length?`<p class="line-backlog-rank">${escape(backlogCaption)}</p>${canvas('line-backlog')}`:noData('No monthly OEM requirement for this selection.'),'line-backlog-panel')}
-    ${panel('Daily attainment heatmap',attainmentKey(true)+heatmap,'line-heatmap-panel')}
+    ${panel('Daily Production vs Line-off Heatmap',attainmentKey(true)+heatmap,'line-heatmap-panel')}
     ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}
   </div>`;
   if(!window.Chart)return [];
