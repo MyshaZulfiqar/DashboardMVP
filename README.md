@@ -1,6 +1,6 @@
 # TSB Production Dashboard
 
-The dashboard is a static site with Overview, HE, AC, EC, and an AI Analytics placeholder. Overview combines the three production lines. Each line screen shows its own KPI cards and charts.
+The dashboard is a static site with Overview, HE, AC, and EC. Overview combines the three production lines. Each line screen shows its own KPI cards and charts.
 
 ## Run locally
 

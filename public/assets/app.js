@@ -2,7 +2,7 @@ import {WorkbookMetrics} from './data.js';
 import {readLineWorkbook} from './workbook.js';
 import {attainmentTone, renderLineCharts} from './line-charts.js';
 
-const titles = {overview:'Overview',he:'HE',ac:'AC',ec:'EC','ai-analytics':'AI Analytics'};
+const titles = {overview:'Overview',he:'HE',ac:'AC',ec:'EC'};
 function lineScreen(id,modelsByProduct) {
   const products=Object.keys(modelsByProduct).map((name,index)=>({id:index+1,line_id:1,name}));
   const models=products.flatMap(product=>modelsByProduct[product.name].map(code=>
@@ -152,8 +152,7 @@ function render() {
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
   document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('selected',a.hash===`#${current}`);if(a.hash===`#${current}`)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-  if(line)lineView(current,line);
-  else content.innerHTML='<section class="panel coming"><span class="coming-icon">✧</span><p class="eyebrow">AI ANALYTICS</p><h2>Coming Soon / On Hold</h2><p>Production insights will be available here in a future release.</p></section>';
+  lineView(current,line);
 }
 document.getElementById('theme').addEventListener('click',()=>{
   const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;
