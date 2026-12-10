@@ -120,12 +120,11 @@ function lineView(id,line) {
   const catalog=workbook?.catalog??line.catalog;
   const report=new WorkbookMetrics(catalog);
   if(workbook)report.workbook=workbook.tables;
-  content.innerHTML=`<div class="line-workbook">
-    ${combined?'<input id="overview-workbook-file" type="file" accept=".xlsx" hidden>':''}
-    <span role="status">${combined?(workbook.loaded.length===3?'HE, AC and EC loaded in this browser.':
-      `${workbook.loaded.length?workbook.loaded.join(', ')+' loaded. ':''}Open the workbook to load all three lines.`):
-      workbook?'Workbook loaded in this browser.':`Open the workbook from Overview to load ${titles[id]} figures.`}</span>
-  </div>
+  const workbookMessage=combined
+    ? (workbook.loaded.length===3?'':`${workbook.loaded.length?workbook.loaded.join(', ')+' loaded. ':''}Open the workbook to load all three lines.`)
+    : (workbook?'Workbook loaded in this browser.':`Open the workbook from Overview to load ${titles[id]} figures.`);
+  content.innerHTML=`${combined?'<input id="overview-workbook-file" type="file" accept=".xlsx" hidden>':''}
+  ${workbookMessage?`<div class="line-workbook"><span role="status">${esc(workbookMessage)}</span></div>`:''}
   <div class="filters" id="${id}-filters">
     ${combined?'':'<label>Product<select name="product"></select></label><label>Model<select name="model"></select></label>'}
   </div>
