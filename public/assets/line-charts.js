@@ -145,10 +145,10 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     {label:'Cumulative Line-off',data:required,borderColor:blue,backgroundColor:blue},
     {label:'Cumulative Actual',data:actual,borderColor:purple,backgroundColor:purple,fill:{target:0,above:'transparent',below:'rgba(210,80,102,.28)'}}
   ];
-  if(oneModel)trend.push({label:'Needed per day to finish',data:dailyPace,borderColor:colors.amber,borderDash:[4,4],yAxisID:'pace'});
+  if(oneModel)trend.push({label:'Needed per working day',data:dailyPace,borderColor:colors.amber,borderDash:[4,4],yAxisID:'pace'});
   create('line-burn-up','line',trendDates.map(dateLabel),trend,{interaction:{mode:'index',intersect:false},scales:{
     y:{beginAtZero:true,title:{display:true,text:'Cumulative units'}},
-    ...(oneModel?{pace:{position:'right',beginAtZero:true,title:{display:true,text:'Units/day'},grid:{drawOnChartArea:false}}}:{})
+    ...(oneModel?{pace:{position:'right',beginAtZero:true,title:{display:true,text:'Units per working day'},grid:{drawOnChartArea:false}}}:{})
   }});
   const scores=rank.map(group=>attainment(group.rows));
   create('line-attainment','bar',rank.map(group=>group.label),[{label:'Production as % of Line-off',data:scores,backgroundColor:scores.map(value=>colors[attainmentTone(value)])}],{indexAxis:'y',scales:{x:{beginAtZero:true,suggestedMax:100}}});
