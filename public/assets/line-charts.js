@@ -82,6 +82,8 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
   const causes=new Map();
   for(const event of events)causes.set(event.cause,(causes.get(event.cause)??0)+event.hours);
   const pareto=[...causes].sort((a,b)=>b[1]-a[1]);
+  const hoursByCause=`<dl class="line-hours-breakdown" aria-label="Extended hours by cause">${pareto.map(([cause,hours])=>
+    `<div><dt>${escape(cause)}</dt><dd>${number(hours)} h</dd></div>`).join('')}</dl>`;
   const eventTable=`<div class="line-table-wrap"><table><thead><tr><th>Date</th><th>Issue</th><th>JTMs</th><th>Hours</th></tr></thead><tbody>${events.map(event=>`<tr><td>${escape(event.date)}</td><td>${escape(event.issue||event.cause)}</td><td>${number(event.jtms)}</td><td>${number(event.hours)}</td></tr>`).join('')}</tbody></table></div>`;
   const cover=(groupSummary)=>groupSummary.line_off>0 && dates.length?groupSummary.fg/(groupSummary.line_off/dates.length):null;
   const safetyDays=dates.length*.2;
@@ -116,7 +118,7 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
     ${panel('Insights',`${insights.length?insightList(insights):noData('No production or OEM target for this selection.')}${notes.length?`<h3>Workbook notes</h3>${insightList(notes)}`:''}`,'line-insights-panel')}
     ${panel('Backlog vs Monthly OEM',backlogRank.length?`<p class="line-backlog-rank">${escape(backlogCaption)}</p>${canvas('line-backlog')}`:noData('No monthly OEM requirement for this selection.'),'line-backlog-panel')}
     ${panel('Daily Production vs Line-off Heatmap',attainmentKey(true)+heatmap,'line-heatmap-panel')}
-    ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')):noData('No extended-hours events match this selection.'),'line-hours-panel')}
+    ${panel('Extended hours',events.length?(oneModel?eventTable:canvas('line-hours-pareto')+hoursByCause):noData('No extended-hours events match this selection.'),'line-hours-panel')}
   </div>`;
   if(!window.Chart)return [];
   Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
@@ -167,7 +169,7 @@ export function renderLineCharts(element,report,filters,summary,combined=false) 
   let hoursAccumulated=0;
   const hoursTotal=pareto.reduce((sum,[,hours])=>sum+hours,0);
   create('line-hours-pareto','bar',pareto.map(([cause])=>cause),[
-    {label:'Cumulative %',type:'line',data:pareto.map(([,hours])=>hoursTotal?100*(hoursAccumulated+=hours)/hoursTotal:0),borderColor:colors.amber,yAxisID:'percent'},
+    {label:'Running share of hours (%)',type:'line',data:pareto.map(([,hours])=>hoursTotal?100*(hoursAccumulated+=hours)/hoursTotal:0),borderColor:colors.amber,yAxisID:'percent'},
     {label:'Hours',data:pareto.map(([,hours])=>hours),backgroundColor:blue}
   ],{scales:{y:{beginAtZero:true},percent:{min:0,max:100,position:'right',grid:{drawOnChartArea:false}}}});
   return charts;

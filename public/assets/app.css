@@ -127,6 +127,10 @@ body.is-loading { overflow:hidden; }
 #line-insights-panel { overflow:auto; }
 .line-backlog-rank { color:var(--muted); font-size:11px; margin:4px 0; }
 #line-hours-panel { grid-area:hours; }
+.line-hours-breakdown { margin:4px 0 0; font-size:11px; }
+.line-hours-breakdown div { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--border); }
+.line-hours-breakdown dt { overflow-wrap:anywhere; }
+.line-hours-breakdown dd { margin:0; white-space:nowrap; font-weight:600; font-variant-numeric:tabular-nums; }
 @media (min-width:981px) {
   .line-detail-grid { grid-template-rows:212px 212px auto; }
   .line-detail-grid > :is(#line-burn-up-panel,#line-kanban-panel,#line-stock-panel,#line-attainment-panel,#line-backlog-panel) {
