@@ -165,29 +165,11 @@ content.addEventListener('change',async event=>{
     const field=event.target;
     if(field.id==='overview-workbook-file'){
       const file=field.files[0];
-      if(!file)return;
-      field.disabled=true;
-      try {
-        const bytes=await file.arrayBuffer();
-        const imports=Object.fromEntries(Object.keys(lineScreens).map(id=>[id,readLineWorkbook(bytes,titles[id])]));
-        let saved=true;
-        try { localStorage.setItem(LINE_WORKBOOK_STORAGE_KEY,JSON.stringify(imports)); }
-        catch { saved=false; }
-        for(const [id,workbook] of Object.entries(imports)){
-          setLineWorkbook(lineScreens[id],workbook);
-        }
-        overview.filters.month='';
-        if(reportScreen(screen())){
-          render();
-          if(saved)document.getElementById('message').hidden=true;
-          else message(`${titles[page]} figures loaded, but browser storage is unavailable. Upload again after reloading.`,true);
-        }
-      } catch(error) {
-        if(screen()===page)message(error.message,true);
-      } finally {
-        field.disabled=false;
-        field.value='';
-      }
+      field.value='';
+      if(file)await workbookAction(async()=>{
+        await importWorkbook(file);
+        watchedWorkbook=null;
+      });
       return;
     }
     if(!field.closest(`#${page}-filters`))return;
@@ -204,9 +186,74 @@ window.addEventListener('hashchange',()=>{
   document.getElementById('message').hidden=true;
   render();
 });
+let watchedWorkbook;
+let workbookStamp;
+const fileStamp=file=>`${file.lastModified}/${file.size}`;
+
+async function importWorkbook(file,refresh=false) {
+  const bytes=await file.arrayBuffer();
+  const imports=Object.fromEntries(Object.keys(lineScreens).map(id=>[id,readLineWorkbook(bytes,titles[id])]));
+  let saved=true;
+  try { localStorage.setItem(LINE_WORKBOOK_STORAGE_KEY,JSON.stringify(imports)); }
+  catch { saved=false; }
+  for(const [id,workbook] of Object.entries(imports)){
+    const line=lineScreens[id];
+    if(!refresh){
+      setLineWorkbook(line,workbook);
+      continue;
+    }
+    const selectedProduct=line.workbook?.catalog.products.find(product=>String(product.id)===line.filters.product);
+    line.workbook=workbook;
+    const {products,models}=workbook.catalog;
+    const matchingProduct=products.find(product=>product.name===selectedProduct?.name);
+    line.filters.product=matchingProduct?String(matchingProduct.id):'';
+    if(line.filters.model&&!models.some(model=>model.model_code===line.filters.model &&
+      (!line.filters.product || String(model.product_id)===line.filters.product)))line.filters.model='';
+  }
+  if(!refresh)overview.filters.month='';
+  workbookStamp=fileStamp(file);
+  render();
+  if(saved)document.getElementById('message').hidden=true;
+  else message('Workbook loaded, but browser storage is unavailable. Open it again after reloading.',true);
+}
+
+async function workbookAction(action,errorPrefix='') {
+  if(workbookButton.disabled)return;
+  workbookButton.disabled=true;
+  try { await action(); }
+  catch(error){if(error.name!=='AbortError')message(errorPrefix+error.message,true);}
+  finally { workbookButton.disabled=false; }
+}
+
 workbookButton.addEventListener('click',()=>{
-  document.getElementById('overview-workbook-file')?.click();
+  const input=document.getElementById('overview-workbook-file');
+  if(!input)return;
+  if(!window.showOpenFilePicker){
+    input.click();
+    return;
+  }
+  workbookAction(async()=>{
+    let handle;
+    try {
+      [handle]=await window.showOpenFilePicker({types:[{description:'Excel workbook',
+        accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});
+    }catch(error){
+      if(error.name!=='SecurityError')throw error;
+      input.click();
+      return;
+    }
+    await importWorkbook(await handle.getFile());
+    watchedWorkbook=handle;
+  });
 });
+
+setInterval(()=>{
+  if(!watchedWorkbook)return;
+  workbookAction(async()=>{
+    const file=await watchedWorkbook.getFile();
+    if(fileStamp(file)!==workbookStamp)await importWorkbook(file,true);
+  },'Could not refresh the workbook. Showing the last loaded figures. ');
+},5000);
 
 async function init(){
   showLoadingScreen();
