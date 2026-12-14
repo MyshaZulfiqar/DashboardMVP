@@ -29,6 +29,7 @@ const reportScreen=id=>id==='overview'?overview:lineScreens[id];
 const content = document.getElementById('content');
 const reportingTemplate = document.getElementById('reporting-fields');
 const workbookButton = document.getElementById('open-workbook');
+const downloadButton = document.getElementById('download-workbook');
 const charts = [];
 const n = value => value===null||value===undefined ? 'TBD' : Number(value).toLocaleString('en-GB',{maximumFractionDigits:0});
 const pct = value => value===null||value===undefined ? 'TBD' : `${Number(value).toFixed(1)}%`;
@@ -147,6 +148,7 @@ function render() {
   const line=reportScreen(current);
   document.body.dataset.screen=current;
   workbookButton.hidden=current!=='overview';
+  updateDownloadButton();
   document.title=`${titles[current]} · TSB PRODUCTION`;
   document.getElementById('page-title').textContent=titles[current];
   document.getElementById('updated').textContent=`Updated ${dateTime(new Date().toISOString())}`;
@@ -234,6 +236,7 @@ async function workbookAction(action,errorPrefix='') {
 
 let sharedStorage=true;
 let sharedEtag;
+let sharedWorkbookAvailable=false;
 let publishKey;
 const publishDialog=document.getElementById('publish-dialog');
 const publishKeyField=document.getElementById('publish-key');
@@ -268,6 +271,7 @@ async function publishWorkbook(file) {
   if(!response.ok)throw new Error(result.error??'The workbook could not be published.');
   publishKey=key;
   sharedEtag=result.etag;
+  sharedWorkbookAvailable=true;
   applyWorkbook(imports,false);
   message('Workbook published for Overview, HE, AC and EC.');
 }
@@ -280,16 +284,50 @@ async function refreshSharedWorkbook() {
   });
   if(response.status===404||response.status===501){
     sharedStorage=false;
+    updateDownloadButton();
     workbookButton.textContent='Open Excel workbook';
     return;
   }
-  if(response.status===204||response.status===304)return;
+  if(response.status===204){
+    sharedWorkbookAvailable=false;
+    sharedEtag=undefined;
+    updateDownloadButton();
+    return;
+  }
+  if(response.status===304)return;
   if(!response.ok)throw new Error('Could not check the shared workbook. Showing the last available figures.');
   const etag=response.headers.get('ETag');
   if(etag&&etag===sharedEtag)return;
+  sharedWorkbookAvailable=true;
+  updateDownloadButton();
   applyWorkbook(readImports(await response.arrayBuffer()),Boolean(sharedEtag));
   sharedEtag=etag;
 }
+
+function updateDownloadButton() {
+  downloadButton.hidden=screen()!=='overview'||!sharedStorage||!sharedWorkbookAvailable;
+}
+
+downloadButton.addEventListener('click',async()=>{
+  downloadButton.disabled=true;
+  try {
+    const response=await fetch('/api/workbook',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if(response.status!==200 || !response.headers.get('Content-Type')?.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')){
+      message('Could not download the published workbook. Try again in a moment.',true);
+      return;
+    }
+    const url=URL.createObjectURL(await response.blob());
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='DATA_TSB.xlsx';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  } catch {
+    message('Could not download the published workbook. Try again in a moment.',true);
+  } finally {
+    downloadButton.disabled=false;
+  }
+});
 
 workbookButton.addEventListener('click',()=>{
   const input=document.getElementById('overview-workbook-file');
