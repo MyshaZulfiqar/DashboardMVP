@@ -30,7 +30,7 @@
     <div class="page-heading">
       <div><p class="eyebrow">OPERATIONS OVERVIEW</p><h1 id="page-title">Overview</h1></div>
       <div class="page-heading-actions">
-        <button class="primary" id="open-workbook" type="button" hidden>Open Excel workbook</button>
+        <button class="primary" id="open-workbook" type="button" hidden>Publish Excel Workbook</button>
         <div class="updated">● <span id="updated">Loading Overview</span><small>Pakistan Standard Time · UTC+05</small></div>
       </div>
     </div>
@@ -45,5 +45,15 @@
   </main>
   </div>
   <noscript>This dashboard requires JavaScript to display production data.</noscript>
+  <dialog id="publish-dialog" aria-labelledby="publish-title">
+    <form method="dialog">
+      <h2 id="publish-title">Publish Excel Workbook</h2>
+      <p>This replaces the workbook used by all dashboard viewers.</p>
+      <label for="publish-key">Publishing key</label>
+      <input id="publish-key" type="password" autofocus>
+      <button value="cancel">Cancel</button>
+      <button class="primary" value="publish">Publish</button>
+    </form>
+  </dialog>
 </body>
 </html>

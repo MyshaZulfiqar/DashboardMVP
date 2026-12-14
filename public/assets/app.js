@@ -121,8 +121,8 @@ function lineView(id,line) {
   const report=new WorkbookMetrics(catalog);
   if(workbook)report.workbook=workbook.tables;
   const workbookMessage=combined
-    ? (workbook.loaded.length===3?'':`${workbook.loaded.length?workbook.loaded.join(', ')+' loaded. ':''}Open the workbook to load all three lines.`)
-    : (workbook?'Workbook loaded in this browser.':`Open the workbook from Overview to load ${titles[id]} figures.`);
+    ? (workbook.loaded.length===3?'':`${workbook.loaded.length?workbook.loaded.join(', ')+' loaded. ':''}Publish a workbook from Overview to load all three lines.`)
+    : (workbook?'':`Publish a workbook from Overview to load ${titles[id]} figures.`);
   content.innerHTML=`${combined?'<input id="overview-workbook-file" type="file" accept=".xlsx" hidden>':''}
   ${workbookMessage?`<div class="line-workbook"><span role="status">${esc(workbookMessage)}</span></div>`:''}
   <div class="filters" id="${id}-filters">
@@ -167,8 +167,11 @@ content.addEventListener('change',async event=>{
       const file=field.files[0];
       field.value='';
       if(file)await workbookAction(async()=>{
-        await importWorkbook(file);
-        watchedWorkbook=null;
+        if(sharedStorage)await publishWorkbook(file);
+        else {
+          await importWorkbook(file);
+          watchedWorkbook=null;
+        }
       });
       return;
     }
@@ -192,7 +195,12 @@ const fileStamp=file=>`${file.lastModified}/${file.size}`;
 
 async function importWorkbook(file,refresh=false) {
   const bytes=await file.arrayBuffer();
-  const imports=Object.fromEntries(Object.keys(lineScreens).map(id=>[id,readLineWorkbook(bytes,titles[id])]));
+  const imports=readImports(bytes);
+  applyWorkbook(imports,refresh);
+  workbookStamp=fileStamp(file);
+}
+
+function applyWorkbook(imports,refresh) {
   let saved=true;
   try { localStorage.setItem(LINE_WORKBOOK_STORAGE_KEY,JSON.stringify(imports)); }
   catch { saved=false; }
@@ -211,10 +219,9 @@ async function importWorkbook(file,refresh=false) {
       (!line.filters.product || String(model.product_id)===line.filters.product)))line.filters.model='';
   }
   if(!refresh)overview.filters.month='';
-  workbookStamp=fileStamp(file);
   render();
   if(saved)document.getElementById('message').hidden=true;
-  else message('Workbook loaded, but browser storage is unavailable. Open it again after reloading.',true);
+  else message('Workbook loaded, but browser storage is unavailable. Figures are available for this session.',true);
 }
 
 async function workbookAction(action,errorPrefix='') {
@@ -225,10 +232,69 @@ async function workbookAction(action,errorPrefix='') {
   finally { workbookButton.disabled=false; }
 }
 
+let sharedStorage=true;
+let sharedEtag;
+let publishKey;
+const publishDialog=document.getElementById('publish-dialog');
+const publishKeyField=document.getElementById('publish-key');
+const readImports=bytes=>Object.fromEntries(Object.keys(lineScreens).map(id=>[id,readLineWorkbook(bytes,titles[id])]));
+
+function askPublishKey() {
+  return new Promise(resolve=>{
+    publishDialog.returnValue='';
+    publishKeyField.value='';
+    publishDialog.addEventListener('close',()=>{
+      const key=publishDialog.returnValue==='publish'?publishKeyField.value:'';
+      publishKeyField.value='';
+      resolve(key);
+    },{once:true});
+    publishDialog.showModal();
+  });
+}
+
+async function publishWorkbook(file) {
+  if(file.size>3*1024*1024)throw new Error('The Excel workbook must be 3 MiB or smaller.');
+  const bytes=await file.arrayBuffer();
+  const imports=readImports(bytes);
+  const key=publishKey??await askPublishKey();
+  if(!key)return;
+  const response=await fetch('/api/workbook',{
+    method:'POST',
+    headers:{'Content-Type':'application/octet-stream',Authorization:`Bearer ${key}`},
+    body:bytes
+  });
+  const result=await response.json();
+  if(response.status===401)publishKey=undefined;
+  if(!response.ok)throw new Error(result.error??'The workbook could not be published.');
+  publishKey=key;
+  sharedEtag=result.etag;
+  applyWorkbook(imports,false);
+  message('Workbook published for Overview, HE, AC and EC.');
+}
+
+async function refreshSharedWorkbook() {
+  const response=await fetch('/api/workbook',{
+    cache:'no-store',
+    headers:sharedEtag?{'If-None-Match':sharedEtag}:{},
+    signal:AbortSignal.timeout(10000)
+  });
+  if(response.status===404||response.status===501){
+    sharedStorage=false;
+    workbookButton.textContent='Open Excel workbook';
+    return;
+  }
+  if(response.status===204||response.status===304)return;
+  if(!response.ok)throw new Error('Could not check the shared workbook. Showing the last available figures.');
+  const etag=response.headers.get('ETag');
+  if(etag&&etag===sharedEtag)return;
+  applyWorkbook(readImports(await response.arrayBuffer()),Boolean(sharedEtag));
+  sharedEtag=etag;
+}
+
 workbookButton.addEventListener('click',()=>{
   const input=document.getElementById('overview-workbook-file');
   if(!input)return;
-  if(!window.showOpenFilePicker){
+  if(sharedStorage||!window.showOpenFilePicker){
     input.click();
     return;
   }
@@ -255,6 +321,10 @@ setInterval(()=>{
   },'Could not refresh the workbook. Showing the last loaded figures. ');
 },5000);
 
+setInterval(()=>{
+  if(sharedStorage&&!document.hidden)workbookAction(refreshSharedWorkbook);
+},30000);
+
 async function init(){
   showLoadingScreen();
   try{const theme=localStorage.getItem('tsb-theme');if(['dark','light'].includes(theme))document.documentElement.dataset.theme=theme;}catch{}
@@ -270,6 +340,7 @@ async function init(){
     }catch{/* An unavailable or invalid local workbook can be replaced on Overview. */}
   }
   render();
+  await workbookAction(refreshSharedWorkbook);
 }
 init().catch(error=>{
   content.innerHTML=`<section class="panel"><h2>Unable to load dashboard</h2><p>${esc(error.message)}</p><p>Serve the public folder over HTTP, or refresh your Vercel deployment.</p></section>`;
